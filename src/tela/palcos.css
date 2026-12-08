@@ -58,11 +58,11 @@
 .palco-ag i.livre { background: var(--verde); box-shadow: 0 0 5px var(--verde); }
 
 /* ------------------------------------------------------------------ a troca de palco */
-.palco-troca-saindo #setores, .palco-troca-saindo #fios, .palco-troca-saindo #cartoes, .palco-troca-saindo #lembrancas {
+.palco-troca-saindo #setores, .palco-troca-saindo #fios, .palco-troca-saindo #cordas, .palco-troca-saindo #fios-cima, .palco-troca-saindo #cartoes, .palco-troca-saindo #lembrancas {
   transition: translate .24s cubic-bezier(.5, 0, .9, .4), opacity .22s ease-in, filter .22s ease-in;
   translate: calc(var(--dir, 1) * -90px) 0; opacity: 0; filter: blur(5px);
 }
-.palco-troca-entrando #setores, .palco-troca-entrando #fios, .palco-troca-entrando #cartoes, .palco-troca-entrando #lembrancas {
+.palco-troca-entrando #setores, .palco-troca-entrando #fios, .palco-troca-entrando #cordas, .palco-troca-entrando #fios-cima, .palco-troca-entrando #cartoes, .palco-troca-entrando #lembrancas {
   animation: palco-entra .5s var(--suave) both;
 }
 @keyframes palco-entra { from { translate: calc(var(--dir, 1) * 110px) 0; opacity: 0; filter: blur(6px); } }
@@ -114,8 +114,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .selo, .palco-linha.atual::after, .fonte.trocando .fonte-pilula, .palco-varrido::before { animation: none !important; }
-  .palco-troca-saindo #setores, .palco-troca-saindo #fios, .palco-troca-saindo #cartoes, .palco-troca-saindo #lembrancas { transition: none; }
-  .palco-troca-entrando #setores, .palco-troca-entrando #fios, .palco-troca-entrando #cartoes, .palco-troca-entrando #lembrancas { animation: none; }
+  .palco-troca-saindo #setores, .palco-troca-saindo #fios, .palco-troca-saindo #cordas, .palco-troca-saindo #fios-cima, .palco-troca-saindo #cartoes, .palco-troca-saindo #lembrancas { transition: none; }
+  .palco-troca-entrando #setores, .palco-troca-entrando #fios, .palco-troca-entrando #cordas, .palco-troca-entrando #fios-cima, .palco-troca-entrando #cartoes, .palco-troca-entrando #lembrancas { animation: none; }
 }
 
 /* Ajustes > Geral > Cérebro: o seletor "Em uso agora" enquanto troca (a classe vem do geral.js) */

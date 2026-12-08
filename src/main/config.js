@@ -59,6 +59,14 @@ const TEMAS = {
   grafite: { nome: 'Grafite', fundo: '#0c0d0f', simbolos: '#d1d5db' },
   claro: { nome: 'Claro', fundo: '#eef1f7', simbolos: '#1e293b' },
   'alto-contraste': { nome: 'Alto contraste', fundo: '#000000', simbolos: '#ffffff' },
+  monstrinhos: { nome: 'Monstrinhos', fundo: '#a7d8a8', simbolos: '#0e1f14' },
+  'neon-city': { nome: 'Neon City', fundo: '#05030a', simbolos: '#eaf6ff' },
+  'vice-80': { nome: 'Vice 80', fundo: '#12041f', simbolos: '#fff3f8' },
+  'espaco': { nome: 'Espaço', fundo: '#050510', simbolos: '#eef2ff' },
+  'arcano': { nome: 'Cristal Arcano', fundo: '#010a13', simbolos: '#f0e6d2' },
+  'souls': { nome: 'Terras Sombrias', fundo: '#0a0908', simbolos: '#e8ddc9' },
+  'bosque': { nome: 'Bosque Encantado', fundo: '#0e1f1a', simbolos: '#eef7ea' },
+  'pixel-fazenda': { nome: 'Fazenda Pixel', fundo: '#1d2b1f', simbolos: '#f2ead8' },
 };
 
 const PADRAO = {
@@ -76,6 +84,7 @@ const PADRAO = {
   cerebro: { fonte: 'pasta', pasta: '', sincronizar_min: 5 },
   // fonte remota: { fonte: 'remoto', url, token_env, ca, pasta_remota: 'cerebro', servidor: '<nome do MCP>' }
   tema: 'aurora',
+  modo_leve: false, // tela mais leve para computador fraco: sem fundo animado, brilhos e desfoques (só visual)
 };
 
 function dirDados() {
@@ -109,7 +118,7 @@ function carregar() {
   if (!cfg.pasta_trabalho) cfg.pasta_trabalho = app.getPath('home');
   if (!cfg.cerebro.pasta) cfg.cerebro.pasta = c.cerebro;
   cfg.papeis = { ...PAPEIS, ...cfg.papeis_extra };
-  if (!TEMAS[cfg.tema]) cfg.tema = 'aurora';
+  if (typeof cfg.tema !== 'string' || !Object.hasOwn(TEMAS, cfg.tema)) cfg.tema = 'aurora';
   cfg.prompt_base = PROMPT_BASE;
   return cfg;
 }

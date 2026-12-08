@@ -125,9 +125,7 @@ export class Cerebro {
     // antes do próximo quadro, senão a simulação esfria antes de espalhar e os neurônios ficam embolados
     if (!antigos.size || adicionados > Math.max(8, novos.size * 0.2)) {
       this.calor = 1;
-      for (let i = 0; i < 360; i++) this.passo(true);
-      this.ajustado = false;
-      if (this.ativo) this.enquadrar();
+      this.assentar(360);
     }
     if (this.florescerAte && performance.now() < this.florescerAte) this.florescer();
   }
@@ -181,6 +179,35 @@ export class Cerebro {
     if (this.ativo) setTimeout(() => this.enquadrar(), 250);
   }
 
+  /**
+   * Roda `passos` passos da simulação para o cérebro se espalhar. Num cérebro pequeno isso cabe antes do próximo quadro,
+   * como sempre foi. Num cérebro grande levava segundos com a tela (e o app inteiro) travada: agora o que não coube segue
+   * em fatias curtas, com a tela respondendo entre uma e outra, e o cérebro se arruma à vista.
+   */
+  assentar(passos) {
+    this.faltam = passos;
+    if (this.assentando) return;
+    this.assentando = true;
+    this.fatiaDeAssentar(40); // a primeira já dá forma ao grafo
+    // com a vista do cérebro aberta, o resto vai um pouco a cada quadro (no laço de desenho, sem tirar o tempo de desenhar);
+    // com ela fechada, em fatias curtas e espaçadas, para o resto do app nem sentir
+    const fora = () => {
+      if (!this.assentando) return;
+      if (!this.ativo) this.fatiaDeAssentar(8);
+      if (this.assentando) setTimeout(fora, this.ativo ? 120 : 20);
+    };
+    if (this.assentando) setTimeout(fora, 20);
+  }
+
+  fatiaDeAssentar(ms) {
+    const fim = performance.now() + ms;
+    do { this.passo(true); this.faltam--; } while (this.faltam > 0 && performance.now() < fim);
+    if (this.faltam > 0) return;
+    this.assentando = false;
+    this.ajustado = false;
+    if (this.ativo) this.enquadrar();
+  }
+
   posicaoInicial(n) {
     if (n.tipo === "agente") { n.x = 0; n.y = this.tamHemi * 1.22; return; }
     // perto de um vizinho que já tem lugar e mora do mesmo lado
@@ -231,16 +258,34 @@ export class Cerebro {
       for (const n of this.nos.values()) if (n.tipo !== "agente" && !ocultos.has(n.tipo)) notas.push(n);
       this.geoSuja = true;
       const rep = 5200 * Math.max(alfa, .2);
-      for (let i = 0; i < notas.length; i++) {
-        const a = notas[i];
-        for (let j = i + 1; j < notas.length; j++) {
-          const b = notas[j];
-          let dx = a.x - b.x, dy = a.y - b.y;
-          let d2 = dx * dx + dy * dy;
-          if (d2 > 160000) continue;
-          if (d2 < 0.01) { dx = Math.random() - .5; dy = Math.random() - .5; d2 = .25; }
-          const d = Math.sqrt(d2), f = rep / d2;
-          a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
+      // os neurônios se empurram até 400 px de distância
+      const empurrar = (a, b) => {
+        let dx = a.x - b.x, dy = a.y - b.y;
+        let d2 = dx * dx + dy * dy;
+        if (d2 > 160000) return;
+        if (d2 < 0.01) { dx = Math.random() - .5; dy = Math.random() - .5; d2 = .25; }
+        const d = Math.sqrt(d2), f = rep / d2;
+        a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
+      };
+      if (notas.length < 300) {
+        for (let i = 0; i < notas.length; i++) for (let j = i + 1; j < notas.length; j++) empurrar(notas[i], notas[j]);
+      } else {
+        // cérebro grande: comparar todos com todos custa o quadrado do número de notas. Uma grade de 400 px deixa cada
+        // neurônio olhar só os da casa dele e das casas vizinhas, que são os únicos que podem estar a menos de 400 px
+        const grade = new Map();
+        for (const n of notas) {
+          n.gx = Math.floor(n.x / 400); n.gy = Math.floor(n.y / 400);
+          const k = n.gx * 65536 + n.gy, casa = grade.get(k);
+          if (casa) casa.push(n); else grade.set(k, [n]);
+        }
+        for (const casa of grade.values()) {
+          const { gx, gy } = casa[0];
+          for (let i = 0; i < casa.length; i++) for (let j = i + 1; j < casa.length; j++) empurrar(casa[i], casa[j]);
+          // metade das vizinhas (direita e as três de baixo): cada par de casas é visto uma vez só
+          for (const [ox, oy] of [[1, 0], [-1, 1], [0, 1], [1, 1]]) {
+            const outra = grade.get((gx + ox) * 65536 + gy + oy);
+            if (outra) for (const a of casa) for (const b of outra) empurrar(a, b);
+          }
         }
       }
       for (const e of this.arestas) {
@@ -377,12 +422,13 @@ export class Cerebro {
   ligar() {
     if (this.ativo) return;
     this.ativo = true;
+    this.refazerGl();
     this.redimensionar();
     if (!this.ajustado && this.nos.size) { this.enquadrar(false); this.ajustado = true; }
     const quadro = agora => {
       if (!this.ativo) return;
       this.anima?.(agora);
-      this.passo();
+      if (this.assentando) this.fatiaDeAssentar(6); else this.passo();
       this.desenhar(agora);
       requestAnimationFrame(quadro);
     };
@@ -391,6 +437,15 @@ export class Cerebro {
 
   desligar() {
     this.ativo = false;
+  }
+
+  /** O navegador derruba o desenho por GPU mais antigo quando há muitos abertos (16 terminais, por exemplo).
+   *  Se foi o das fibras, monta outro ao voltar para o cérebro, em vez de ficar no desenho comum, que pesa mais. */
+  refazerGl() {
+    if (!this.gl?.perdido) return;
+    const velha = this.gl.tela;
+    try { const nova = new FibrasGL(); nova.tela.className = "cerebro-camada"; velha.replaceWith(nova.tela); this.gl = nova; this.geoSuja = true; }
+    catch { /* continua no desenho comum */ }
   }
 
   redimensionar() {
@@ -427,15 +482,37 @@ export class Cerebro {
   }
 
   /** A imagem pronta do neurônio: { canvas, x, y, lado, tam } (o pedaço do atlas e o tamanho no mundo). */
-  neuronio(n, perto = false) {
-    const chave = `${n.id}|${n.r}|${n.cor}`;
+  neuronio(n, perto = false, soPronto = false) {
+    const chave = this.chaveDoAtlas(n);
     if (perto) {
       const s = this.atlasPerto.vagas.get(chave);
       if (s) return s;
       // entra na fila: construirPerto() faz fora do desenho; até lá (e enquanto a página não fica pronta) vale o de longe
       if (!this.atlasPerto.emObra.has(chave)) this.filaPerto.set(chave, n);
     }
-    return this.atlasLonge.vagas.get(chave) || this.pintarNoAtlas(this.atlasLonge, n, chave, true);
+    return this.atlasLonge.vagas.get(chave) || (soPronto ? null : this.pintarNoAtlas(this.atlasLonge, n, chave, true));
+  }
+
+  /** O nome do desenho do neurônio no atlas (guardado no nó: montar o texto de novo a cada quadro, para cada nota, pesa). */
+  chaveDoAtlas(n) {
+    if (n.chaveR !== n.r || n.chaveCor !== n.cor) { n.chaveR = n.r; n.chaveCor = n.cor; n.chave = `${n.id}|${n.r}|${n.cor}`; }
+    return n.chave;
+  }
+
+  /**
+   * Pinta no atlas os neurônios que ainda não estão lá, um tanto por quadro, ANTES de o quadro usar o atlas. Pintar no meio
+   * do desenho (como era) fazia o navegador mandar o atlas inteiro de novo para a placa de vídeo a cada neurônio novo: abrir
+   * a vista com 3.000 notas travava a tela por 2,4 segundos. Quem ainda não tem desenho aparece nos quadros seguintes.
+   */
+  prepararAtlas(ocultos) {
+    const vagas = this.atlasLonge.vagas, prazo = performance.now() + 10;
+    for (const n of this.nos.values()) {
+      if (n.tipo === "pendente" || ocultos.has(n.tipo)) continue;
+      const chave = this.chaveDoAtlas(n);
+      if (vagas.has(chave)) continue;
+      if (performance.now() > prazo) return;
+      this.pintarNoAtlas(this.atlasLonge, n, chave, true);
+    }
   }
 
   pintarNoAtlas(atlas, n, chave, publicar) {
@@ -800,28 +877,41 @@ export class Cerebro {
     // ---- neurônios: corpo e dendritos (pré-desenhados), balançando de leve
     const dz = dpr * z, ex = dpr * vx, ey = dpr * vy;
     const perto = dz > 0.95; // com zoom, vale o atlas de resolução alta
+    this.prepararAtlas(ocultos);
+    let naBase = false, alfa = -1;
     for (const n of this.nos.values()) {
       if (ocultos.has(n.tipo)) continue;
       const apagado = foco && !foco.has(n.id);
       if (n.tipo === "pendente") {
         // nota citada que ainda não existe: um neurônio fantasma
         if (n.x < jx0 || n.x > jx1 || n.y < jy0 || n.y > jy1) continue;
-        ctx.globalAlpha = (apagado ? .15 : .55) * n.brilho;
+        if (!naBase) { base(); naBase = true; } // o fantasma é desenhado nas medidas do mundo, não nas do neurônio anterior
+        ctx.globalAlpha = alfa = (apagado ? .15 : .55) * n.brilho;
         ctx.setLineDash([2.5, 2.5]); ctx.strokeStyle = "#8b95aa"; ctx.lineWidth = 1.2;
         ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 1.4, 0, 6.28); ctx.stroke(); ctx.setLineDash([]);
         continue;
       }
-      const s = this.neuronio(n, perto);
+      const s = this.neuronio(n, perto, true);
+      if (!s) continue; // o desenho dele entra no atlas num dos próximos quadros
       const escala = (1 + n.act * .12 + (n.tipo === "agente" ? Math.sin(t * 2.4 + n.fase) * .05 * res : 0)) * (this.sobre === n.id ? 1.18 : 1);
       const meio = s.tam / 2 * escala;
       if (n.x + meio < jx0 || n.x - meio > jx1 || n.y + meio < jy0 || n.y - meio > jy1) continue;
-      ctx.globalAlpha = (apagado ? .22 : 1) * n.brilho;
+      const a = (apagado ? .22 : 1) * n.brilho;
+      if (a !== alfa) ctx.globalAlpha = alfa = a;
+      if (meio * dz < 16 && n.tipo !== "agente") {
+        // neurônio com menos de 32 pontos na tela (cérebro grande visto de longe): o balanço de 3 graus mexe menos de 1 ponto, e sem
+        // ele o neurônio é desenhado direto, sem mudar a transformação do quadro para cada um (era 1/4 do custo do quadro)
+        if (!naBase) { base(); naBase = true; }
+        ctx.drawImage(s.canvas, s.x, s.y, s.lado, s.lado, n.x - meio, n.y - meio, meio * 2, meio * 2);
+        continue;
+      }
       // a posição, o balanço e a escala numa conta só (sem save/restore por neurônio)
       const giro = Math.sin(t * .5 + n.fase) * .05 * res, co = Math.cos(giro) * dz * escala, si = Math.sin(giro) * dz * escala;
       ctx.setTransform(co, si, -si, co, dz * n.x + ex, dz * n.y + ey);
+      naBase = false;
       ctx.drawImage(s.canvas, s.x, s.y, s.lado, s.lado, -s.tam / 2, -s.tam / 2, s.tam, s.tam);
       if (n.tipo === "agente") {
-        base();
+        base(); naBase = true;
         const r = n.r * 1.9 + Math.sin(t * 2.4 + n.fase) * 2 * res;
         ctx.strokeStyle = rgba(n.cor, .55 + Math.sin(t * 2.4 + n.fase) * .3 * res); ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, 6.28); ctx.stroke();

@@ -14,7 +14,8 @@ import { Gaveta } from "./gaveta.js";
 import { Leitor } from "./conversa.js";
 import { Contas, COR_AGENTE, iconeAgente } from "./contas.js";
 import { Ajustes } from "./ajustes.js";
-import { aplicarTema } from "./geral.js";
+import { aplicarTema, aplicarLeve } from "./geral.js";
+import { ligarRitmo } from "./ritmo.js";
 import { PrimeiroUso } from "./primeiro-uso.js";
 import { VistaCodigo } from "./codigo.js";
 import { VistaFluxos } from "./fluxos.js";
@@ -31,6 +32,10 @@ let contagemTipos = {};
 function trocarVista(vista) {
   if (app.vista === vista) return;
   app.vista = vista;
+  // os temas escondem o enfeite do fundo fora do palco olhando este atributo. Antes olhavam "body:has(#palco.oculta)", e um
+  // :has() preso na raiz da página faz o navegador refazer o estilo de todos os cartões a cada pedacinho que entra ou sai
+  // da tela (cada linha de conversa de cada agente, cada número que muda)
+  document.documentElement.dataset.vista = vista;
   $("#palco").classList.toggle("oculta", vista !== "palco");
   $("#cerebro").classList.toggle("oculta", vista !== "cerebro");
   $("#codigo").classList.toggle("oculta", vista !== "codigo");
@@ -477,6 +482,34 @@ function conectarAoVivo() {
 
 // ------------------------------------------------------------------ início
 
+/**
+ * Janela estreita: aperta a barra de cima em níveis (classes ap1 a ap5, ver app.css) até tudo caber, em vez de "+ Agente" e
+ * os vizinhos saírem pela direita. Mede de novo quando a janela, o tema ou o conteúdo da barra mudam.
+ */
+function apertarBarra() {
+  const topo = $(".topo");
+  if (!topo) return;
+  const niveis = ["ap1", "ap2", "ap3", "ap4", "ap5"];
+  topo.classList.remove(...niveis);
+  for (const n of niveis) {
+    if (topo.scrollWidth <= topo.clientWidth + 1) break;
+    topo.classList.add(n);
+  }
+  // as pílulas acesas (Palco/Cérebro… e Nuvem/Pasta) são postas no lugar por conta: os botões mudaram de tamanho
+  moverPilula();
+  fonteCerebro?.mover();
+}
+function vigiarBarra() {
+  let pedido = 0;
+  const pedir = () => { if (!pedido) pedido = requestAnimationFrame(() => { pedido = 0; apertarBarra(); }); };
+  const olho = new ResizeObserver(pedir);
+  olho.observe($(".topo"));
+  olho.observe($(".topo .acoes"));
+  new MutationObserver(pedir).observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema"] });
+  document.fonts?.ready.then(pedir);
+  pedir();
+}
+
 async function iniciar() {
   const e = await api("/api/estado");
   app.modelos = e.modelos;
@@ -486,6 +519,9 @@ async function iniciar() {
   app.padraoAgente = e.padrao_agente;
   app.padraoModelo = e.padrao_modelo;
   aplicarTema(e.tema || "aurora");
+  aplicarLeve(!!e.modo_leve);
+  ligarRitmo(); // as animações que repintam a tela andam em 30 passos por segundo (ritmo.js)
+  vigiarBarra();
   app.papeis = e.papeis;
   app.maxJanelas = e.max_janelas;
 

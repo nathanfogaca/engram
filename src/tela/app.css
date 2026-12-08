@@ -232,6 +232,9 @@ mark { background: rgb(var(--acento1) / .3); color: var(--texto-forte); border-r
 .mundo { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .mundo.movendo { will-change: transform; } /* só durante o gesto: depois redesenha nítido */
 .mundo.animando { transition: transform .7s var(--suave); }
+/* enquanto a câmera dá zoom ou passeia, o tracejado dos fios espera: nessa hora o navegador pinta tudo num tamanho
+   maior, e repintar os fios 30 vezes por segundo é o que faz o zoom engasgar */
+.mundo.movendo .fio .fluxo, .mundo.animando .fio .fluxo { animation-play-state: paused; }
 .fios { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .fio .halo { fill: none; stroke-width: 10; opacity: .16; stroke-linecap: round; }
 .fio .linha { fill: none; stroke-width: 2.4; stroke-linecap: round; }
@@ -239,6 +242,16 @@ mark { background: rgb(var(--acento1) / .3); color: var(--texto-forte); border-r
 .fio.ativo .fluxo { stroke: #fff; stroke-width: 2.4; stroke-dasharray: 2 8; animation-duration: .45s; }
 .fio.ativo .halo { opacity: .38; stroke-width: 16; }
 .fio .alvo { fill: none; stroke: transparent; stroke-width: 22; pointer-events: stroke; cursor: pointer; }
+/* fio trançado (js/tranca.js): só existe quando o tema define --fio-tranca; as pernas de baixo são desenhadas antes das de cima */
+.fio .tranca { pointer-events: none; }
+.fio .tranca path { fill: none; stroke-linejoin: round; }
+.tr-borda { stroke: rgb(var(--veu)); stroke-width: 11; stroke-linecap: butt; }
+.tr-corpo { stroke: rgb(var(--acento1)); stroke-width: 8; stroke-linecap: round; }
+.tr-brilho { stroke: #fff; stroke-width: 2.4; stroke-linecap: round; opacity: .45; }
+.fio.nascendo .tranca { opacity: 0; animation: aparecer .5s .5s forwards; }
+/* corda por imagem: todas as cordas do palco são pintadas neste quadro (js/cordas.js), que fica entre as linhas dos fios e o
+   que vai por cima delas (selo de revisão e partículas, em #fios-cima) */
+#cordas { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
 .fio:hover .linha { stroke-width: 3.6; }
 .fio:hover .halo { opacity: .5; }
 .fio.nascendo .linha, .fio.nascendo .halo { stroke-dasharray: var(--len) var(--len); stroke-dashoffset: var(--len); animation: desenhar .9s var(--suave) forwards; }
@@ -336,6 +349,14 @@ mark { background: rgb(var(--acento1) / .3); color: var(--texto-forte); border-r
 .modos { display: flex; padding: 2px; border-radius: 9px; background: rgb(var(--tinta) / .05); border: 1px solid var(--borda); flex: none; }
 .modos button { border: 0; background: none; color: var(--discreto); font-size: 11.5px; padding: 3px 9px; border-radius: 7px; cursor: pointer; transition: background .25s, color .25s; }
 .modos button.ativo { background: color-mix(in srgb, var(--cor) 22%, transparent); color: var(--texto-forte); box-shadow: 0 0 12px -2px color-mix(in srgb, var(--cor) 60%, transparent); }
+/* cabeçalho apertado (nome comprido, medidor de tokens, modelo de nome longo): quem cede espaço é o modelo, depois o estado e o
+   papel, que viram "…"; o nome não encolhe. Conversa/Terminal e os botões não encolhem nem saem do cartão. O medidor de tokens
+   fica no rodapé, à direita, em todos os temas: no cabeçalho ele espremia o modelo até virar "Pa…". */
+.cab-nome { flex: none; }
+.cab .tag { flex: 0 1 auto; min-width: 5ch; overflow: hidden; text-overflow: ellipsis; }
+.cab .tag.modelo { flex-shrink: 100000; }
+.cab .estado { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.cab .chip-uso { display: none; }
 .rodape {
   position: relative; z-index: 1; flex: none; height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 14px;
   border-top: 1px solid rgb(var(--tinta) / .05); font-size: 11.5px; color: var(--discreto); white-space: nowrap; overflow: hidden;
@@ -343,6 +364,12 @@ mark { background: rgb(var(--acento1) / .3); color: var(--texto-forte); border-r
 .rodape .acao { overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 11px; }
 .rodape .acao.nova { animation: entrar-lista .5s var(--suave); }
 .rodape .caixa { margin-left: auto; color: var(--cor); }
+/* o estado e o medidor de tokens também existem no rodapé (palco.js): o medidor aparece ali em todos os temas; o estado, só nos
+   temas de cabeçalho grande */
+.rodape .estado { display: none; }
+.rodape .acao { flex: 0 1 auto; min-width: 0; }
+.rodape .chip-uso:not([hidden]) { flex: none; margin-left: auto; }
+.rodape .chip-uso:not([hidden]) + .caixa { margin-left: 0; }
 
 .porta {
   position: absolute; z-index: 3; width: 16px; height: 16px; border-radius: 50%; cursor: crosshair;
@@ -472,7 +499,7 @@ mark { background: rgb(var(--acento1) / .3); color: var(--texto-forte); border-r
 .conv-detalhe { margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--codigo); border: 1px solid var(--borda); animation: entrar-lista .3s var(--suave); }
 .conv-detalhe-tit { font-size: 11px; color: var(--discreto); margin: 4px 0; font-family: var(--mono); }
 .conv-detalhe pre { margin: 0 0 6px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 11.5px; color: #c7d0df; }
-.conv-marco { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--apagado); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
+.conv-marco { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--discreto); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
 .conv-marco::before, .conv-marco::after { content: ""; flex: 1; height: 1px; background: var(--borda); }
 .conv-resumo { margin: -6px 0 14px; text-align: center; }
 .conv-resumo-ver { background: none; border: 0; padding: 2px 6px; color: var(--apagado); font-size: 11px; cursor: pointer; }
@@ -778,6 +805,34 @@ textarea#sql:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4
 }
 @keyframes descer-app { from { opacity: 0; transform: translateY(-20px); } }
 .topo button, .topo input, .topo .seg, .topo .busca, .topo .resultados, .topo kbd { -webkit-app-region: no-drag; }
+
+/* janela estreita: a barra de cima aperta em níveis em vez de empurrar "+ Agente" para fora da janela. Quem mede e escolhe o
+   nível é main.js (apertarBarra), porque a largura de cada peça muda com o tema; vai do que menos faz falta para o que mais faz.
+   O "important" é para valer em qualquer tema. */
+.busca { min-width: 96px; }
+.busca input { min-width: 0; }
+.topo.ap1 .marca-nome, .topo.ap1 #sinc-texto, .topo.ap1 .busca kbd { display: none !important; }
+.topo.ap1 .busca input { padding-right: 10px !important; }
+.topo.ap1 .busca { min-width: 72px !important; }
+.topo.ap2 { gap: 6px !important; }
+.topo.ap2 .acoes { gap: 4px !important; }
+.topo.ap2 .seg button { padding-left: 9px !important; padding-right: 9px !important; }
+.topo.ap2 .acoes .btn, .topo.ap2 .btn-brilho, .topo.ap2 .sinc { padding-left: 9px !important; padding-right: 9px !important; }
+.topo.ap2 .busca { margin-left: 0 !important; }
+.topo.ap3 .fonte-op { font-size: 0 !important; gap: 0 !important; padding-left: 9px !important; padding-right: 9px !important; }
+.topo.ap3 .fonte-op .fonte-nome { display: none !important; }
+.topo.ap4 #btn-consulta { display: none !important; } /* a Consulta continua na gaveta do Time */
+.topo.ap5 .busca { min-width: 40px !important; }
+.topo.ap5 .busca input { padding-right: 0 !important; }
+
+/* vista escondida não recebe clique. Sem isto, o que tem "pointer-events: auto" dentro dela (os botões da barra de baixo do
+   Cérebro, por exemplo) continuava invisível por cima do palco e engolia o clique no zoom. */
+.vista.oculta, .vista.oculta * { pointer-events: none !important; }
+
+/* barra de baixo: a dica encolhe (com reticências) em vez de passar por cima dos botões */
+.hud-dica { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-zoom { flex: none; }
+
 
 .conv-aviso-botoes { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 /* a pergunta do CLI do agente (permissão, confirmação), respondida aqui mesmo: o que ele pede, o detalhe e as opções */
@@ -1091,6 +1146,12 @@ textarea#sql:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4
 .tema-mini .m-fio { left: 42%; right: 42%; top: 62px; height: 2px; background: linear-gradient(90deg, var(--a1), var(--a2)); box-shadow: 0 0 8px var(--a1); }
 .tema-mini .m-brilho { width: 6px; height: 6px; top: 60px; left: 42%; border-radius: 50%; background: #fff; box-shadow: 0 0 8px var(--a3), 0 0 14px var(--a3); animation: mini-viagem 2.4s ease-in-out infinite; }
 @keyframes mini-viagem { 50% { left: 57%; } }
+/* com a foto do palco de verdade no tema: a foto cobre o desenho, que fica só de reserva (e parado, para não gastar) */
+.tema-mini.foto { height: auto; aspect-ratio: 16 / 9; }
+.tema-cartao { align-content: start; } /* nome e resumo sempre logo abaixo da foto, mesmo quando o vizinho tem resumo de duas linhas */
+.tema-mini.foto::before, .tema-mini.foto i { display: none; }
+.tema-mini img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s var(--mola); }
+.tema-cartao:hover .tema-mini img { transform: scale(1.05); }
 
 /* ------------------------------------------------------------------ primeiro uso guiado */
 .guia { position: fixed; inset: 0; z-index: 70; display: grid; grid-template-rows: auto 1fr; justify-items: center; padding: 56px 24px 24px; overflow: auto; animation: aparecer-suave .5s; }
@@ -1127,7 +1188,7 @@ textarea#sql:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4
 @keyframes flutuar { 50% { transform: translateY(-5px); } }
 .guia-temas { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
 .guia-tema { --a1: #8b7bff; display: grid; gap: 6px; padding: 6px 6px 8px; border-radius: 14px; cursor: pointer; color: var(--texto); background: rgb(var(--tinta) / .03); border: 1px solid var(--borda); transition: transform .3s var(--mola), border-color .3s, box-shadow .3s; }
-.guia-tema .tema-mini { height: 70px; }
+.guia-tema .tema-mini, .guia-tema .tema-mini.foto { height: 70px; aspect-ratio: auto; }
 .guia-tema b { font-size: 12px; }
 .guia-tema:hover { transform: translateY(-2px); }
 .guia-tema.ativo { border-color: var(--a1); box-shadow: 0 0 0 1px var(--a1), 0 12px 34px -12px var(--a1); }
@@ -1267,9 +1328,1685 @@ textarea#sql:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4
 .bolha .tk-n { color: #7dd3fc; }
 .bolha .tk-k { color: #c4a7ff; }
 .bolha .tk-f { color: #82e9c1; }
+:root[data-tema="claro"] .conv-md a { color: #4338ca; }
+/* miolo claro: o nome do colega, o selo "pela linha" e o detalhe das ferramentas vinham em cor clara fixa */
+:root[data-tema="claro"] :is(.conv-de b, .conv-selo) { color: color-mix(in srgb, var(--de) 38%, #0d0d0d); }
+:root[data-tema="claro"] .conv-selo { border-color: color-mix(in srgb, var(--de) 50%, #0d0d0d); }
+:root[data-tema="claro"] .conv-detalhe pre { color: var(--texto); }
 :root[data-tema="claro"] .bolha .tk-c { color: #6b7a90; }
 :root[data-tema="claro"] .bolha .tk-s { color: #a8580c; }
 :root[data-tema="claro"] .bolha .tk-n { color: #0369a1; }
 :root[data-tema="claro"] .bolha .tk-k { color: #7c3aed; }
 :root[data-tema="claro"] .bolha .tk-f { color: #047857; }
 @media (prefers-reduced-motion: reduce) { .bolha, .bolha-ancora.escrevendo .bolha, .bolha-rabo::before, .bolha-rabo::after { animation: none !important; } }
+
+/* >>> tema monstrinhos */
+/* ================================================================== tema Monstrinhos
+   Gramado em pixel art com bichos próprios do Engram. Os desenhos ficam em temas/monstrinhos/ (PNGs pequenos,
+   cada bicho numa folha de 8 x 3 quadros: linha 0 parado/piscando/rosnando/andando, linha 1 pulando, linha 2 soltando o poder).
+   Os desenhos e os @keyframes que trocam de quadro (mon-duelo-*, mon-trovao, mon-espinho, mon-parado...) são gerados.
+   Fundo claro: como no tema Claro, os terminais e o cérebro continuam escuros. */
+:root[data-tema="monstrinhos"] {
+  --bg: #a7d8a8; --tinta: 11 23 16; --superficie: 200 234 196; --superficie-alta: 216 242 210; --poco: 158 208 164; --veu: 28 58 40;
+  --acento1: 47 158 68; --acento2: 14 124 144; --acento3: 200 78 138;
+  --texto: #0e1f14; --texto-forte: #0b1710; --discreto: #2c5440; --apagado: #3d6a4e;
+  --borda: rgb(11 23 16 / .22); --borda-forte: rgb(11 23 16 / .5);
+  --codigo: #e2f3dc; --perigo: #c92a22; --ambar: #9a5800; --verde: #1c8038;
+  --raio: 8px; --k: #0b1710;
+  --mon-fonte: Bahnschrift, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --mon-botao: inset 0 2px 0 #a3d3aa, inset 0 -3px 0 #639d70;
+  color-scheme: light;
+
+  /* o cérebro, os terminais e as folhas de baixo (quadro, cenas e uso) são "noite": foram desenhados para o escuro */
+  #cerebro, .term, .folha, .q-leitura {
+    --tinta: 255 255 255; --superficie: 12 16 24; --poco: 0 0 0; --texto: #e7ecf6; --texto-forte: #fff; --discreto: #8a95aa; --apagado: #566074;
+    --borda: rgb(255 255 255 / .08); --borda-forte: rgb(255 255 255 / .16);
+  }
+  #cerebro { background: radial-gradient(ellipse at 50% 40%, #12261c, #07120c 75%); }
+  .folha, .q-leitura { color: var(--texto); border: 3px solid var(--k); }
+  :is(.folha, .q-leitura) :is(.btn, .btn-icone) { color: var(--k); }
+  .tag.modelo, .aj-ag, .estado, .rodape .caixa { color: color-mix(in srgb, var(--cor, var(--c, #2f9e44)) 42%, #0b1710); }
+  .aj-chip.ativo { color: #0b1710; }
+  .bolha .tk-c { color: #5a7a66; } .bolha .tk-s { color: #a8580c; } .bolha .tk-n { color: #0369a1; } .bolha .tk-k { color: #7c3aed; } .bolha .tk-f { color: #047857; }
+  :is(.auto-tag, .auto-quando span, .auto-proxima, .auto-rodar, .auto-semalvo, .ap-vai.nenhum) { color: #8a5a00; }
+
+  /* ---------------------------------------------------------------- cenário: gramado, árvores e moitas nos cantos */
+  .aurora {
+    image-rendering: pixelated; background-color: #a7d8a8; background-repeat: no-repeat;
+    background-image:
+      url("temas/monstrinhos/arvore.png"), url("temas/monstrinhos/arvore.png"), url("temas/monstrinhos/arvore.png"), url("temas/monstrinhos/arvore.png"),
+      url("temas/monstrinhos/moita.png"), url("temas/monstrinhos/moita.png"), url("temas/monstrinhos/moita.png"), url("temas/monstrinhos/moita.png"),
+      url("temas/monstrinhos/moita.png"), url("temas/monstrinhos/moita.png"), url("temas/monstrinhos/moita.png"), url("temas/monstrinhos/moita.png"),
+      url("temas/monstrinhos/canto-1.png"), url("temas/monstrinhos/canto-2.png"), url("temas/monstrinhos/canto-3.png"), url("temas/monstrinhos/canto-4.png");
+    background-position:
+      left 12px top 92px, right 46px top 64px, left -12px bottom 121px, right 4px bottom 91px,
+      left 96px top 74px, left -30px top 252px, right -23px top 250px, left -36px bottom 292px,
+      right -19px bottom 282px, left 96px bottom 94px, right 77px bottom 104px, right 161px bottom 78px,
+      left top, right top, left bottom, right bottom;
+    background-size:
+      108px 138px, 108px 138px, 108px 138px, 108px 138px,
+      108px 63px, 108px 63px, 108px 63px, 108px 63px, 108px 63px, 108px 63px, 108px 63px, 108px 63px,
+      252px 212px, 252px 228px, 300px 164px, 192px 208px;
+  }
+  .grade {
+    background-image: url("temas/monstrinhos/pontos.png"); background-size: var(--gs, 28px) var(--gs, 28px); image-rendering: pixelated;
+    -webkit-mask-image: none; mask-image: none;
+  }
+
+  /* ---------------------------------------------------------------- os bichos soltos no gramado */
+  .aurora i, .aurora::before, .aurora::after, .aurora i::after {
+    position: absolute; inset: auto; border-radius: 0; opacity: 1; filter: none; will-change: auto; transform: none;
+    width: var(--fw); height: var(--fh); background-color: transparent; background-repeat: no-repeat; background-position: 0 0;
+    background-size: calc(var(--fw) * 8) calc(var(--fh) * 3); image-rendering: pixelated;
+  }
+  .aurora::before, .aurora::after, .aurora i::after { content: ""; }
+  /* a batalha: o Brasão (fogo) e a Maré (água) saem cada um do seu canto, se encaram no meio, trocam golpes e voltam */
+  .aurora i:nth-child(1) {
+    --fw: 156px; --fh: 141px; left: calc(50% - 180px); bottom: 78px; background-image: url("temas/monstrinhos/brasao-chao.png");
+    animation: mon-duelo-fogo 32s step-end infinite, mon-duelo-a 32s linear infinite, mon-frente 32s step-end infinite;
+  }
+  .aurora i:nth-child(2) {
+    --fw: 156px; --fh: 141px; left: calc(50% + 24px); bottom: 78px; background-image: url("temas/monstrinhos/mare-chao.png");
+    animation: mon-duelo-agua 32s step-end infinite, mon-duelo-b 32s linear infinite;
+  }
+  /* os jatos saem da boca e batem no outro (o do Brasão sai espelhado junto com ele) */
+  .aurora i:nth-child(1)::after, .aurora i:nth-child(2)::after {
+    --fw: 210px; --fh: 66px; --n: 4; left: -150px; top: 57px; opacity: 0; background-size: calc(var(--fw) * 4) var(--fh);
+  }
+  .aurora i:nth-child(1)::after { background-image: url("temas/monstrinhos/jato-fogo.png"); animation: mon-tira .32s steps(4) infinite, mon-jato-a 32s step-end infinite; }
+  .aurora i:nth-child(2)::after { background-image: url("temas/monstrinhos/jato-agua.png"); animation: mon-tira .32s steps(4) infinite, mon-jato-b 32s step-end infinite; }
+  /* o Trovão faz a ronda sozinho e, no meio do caminho, descarrega: caem raios em volta dele */
+  .aurora i:nth-child(3) {
+    --fw: 156px; --fh: 147px; left: 60vw; bottom: 196px; background-image: url("temas/monstrinhos/trovao-chao.png");
+    animation: mon-trovao 26s step-end infinite, mon-ronda 26s linear infinite;
+  }
+  .aurora i:nth-child(3)::after {
+    --fw: 228px; --fh: 174px; --n: 4; left: -42px; bottom: -6px; opacity: 0; background-image: url("temas/monstrinhos/raios.png"); background-size: calc(var(--fw) * 4) var(--fh);
+    animation: mon-tira .4s steps(4) infinite, mon-raios 26s step-end infinite;
+  }
+  /* o Espinho sobe de trás da moita, rosna, solta um redemoinho de folhas e some de novo */
+  .aurora::after {
+    --fw: 156px; --fh: 153px; left: 104px; bottom: 150px; background-image: url("temas/monstrinhos/espinho-moita.png"); background-size: calc(var(--fw) * 16) var(--fh);
+    animation: mon-espinho 12s step-end infinite;
+  }
+  /* a Noturna atravessa o céu de vez em quando */
+  .aurora::before {
+    --fw: 156px; --fh: 108px; --n: 4; left: 0; top: 92px; background-image: url("temas/monstrinhos/noturna-voa.png"); background-size: calc(var(--fw) * 4) var(--fh);
+    animation: mon-tira .48s steps(4) infinite, mon-travessia 40s linear infinite;
+  }
+
+  /* ---------------------------------------------------------------- barra do topo e botões */
+  .topo, .hud, .cab, .tag, .btn, .btn-brilho, .btn-icone, .hero h1, .tema-cartao b { font-family: var(--mon-fonte); font-variation-settings: "wght" 620, "wdth" 86; }
+  .topo {
+    background: #acdaab; border: 3px solid var(--k); border-radius: 11px; backdrop-filter: none; -webkit-backdrop-filter: none;
+    box-shadow: inset 0 3px 0 #c6ebc1, inset 0 -4px 0 #8fc797, 0 6px 0 #76b083;
+  }
+  .marca-nome {
+    background: none; -webkit-background-clip: border-box; background-clip: border-box; animation: none; color: #fff; font-size: 20px; letter-spacing: .6px;
+    font-variation-settings: "wght" 700, "wdth" 92; -webkit-text-stroke: 4px var(--k); paint-order: stroke fill; padding: 0 3px;
+  }
+  .seg { background: none; border: 0; padding: 0; gap: 6px; }
+  .seg-pilula { display: none; }
+  .seg button { border: 3px solid var(--k); border-radius: 8px; padding: 3px 13px; background: #7fb98b; color: var(--k); font-weight: 700; box-shadow: var(--mon-botao); transition: none; }
+  .seg button.ativo { background: #62d362; color: var(--k); box-shadow: inset 0 2px 0 #a4f59a, inset 0 -3px 0 #3fa84c; }
+  .busca input { background: #d8f1d2; border: 3px solid var(--k); border-radius: 8px; box-shadow: inset 0 3px 0 #b9deb6; color: var(--k); }
+  .busca input:focus { background: #ecfae7; border-color: var(--k); box-shadow: inset 0 3px 0 #cdeac8, 0 0 0 3px #ffcb05; }
+  .busca input::placeholder { color: #3d6a4e; }
+  .busca svg { color: var(--k); }
+  .busca kbd { border: 2px solid var(--k); background: #7fb98b; color: var(--k); font-weight: 700; }
+  .btn, .btn-icone, .btn-ferramentas, .btn-quadro, .btn-cenas, .btn-uso {
+    border: 3px solid var(--k); border-radius: 8px; background: #7fb98b; color: var(--k); font-weight: 700; box-shadow: var(--mon-botao); transition: transform .12s;
+  }
+  .btn:hover, .btn-icone:hover, .btn-ferramentas:hover, .btn-ferramentas.aberto { background: #93cc9c; border-color: var(--k); box-shadow: var(--mon-botao); }
+  .btn-icone { border-width: 2px; border-radius: 7px; }
+  .btn.perigo { background: #f4a7a0; color: #6d0f0a; box-shadow: inset 0 2px 0 #ffd0cb, inset 0 -3px 0 #d9776f; }
+  .btn-brilho { border: 3px solid var(--k); border-radius: 8px; background: #c8f05c; color: var(--k); font-weight: 700; box-shadow: inset 0 2px 0 #eaffa8, inset 0 -4px 0 #9cc53a; }
+  .btn-brilho:hover { background: #d6f77a; box-shadow: inset 0 2px 0 #eaffa8, inset 0 -4px 0 #9cc53a; transform: translateY(-1px); }
+  .btn-brilho::after { display: none; }
+  .btn.grande, .btn-brilho.grande { border-radius: 10px; }
+  .sinc { color: var(--k); font-weight: 600; }
+  .sinc-ponto { border-radius: 2px; box-shadow: 0 0 0 2px var(--k); }
+
+  /* ---------------------------------------------------------------- barra de baixo */
+  .hud-dica { color: #1f4a33; font-size: 12px; font-variation-settings: "wght" 600, "wdth" 80; }
+  .hud-zoom { background: #acdaab; border: 3px solid var(--k); border-radius: 11px; color: var(--k); box-shadow: inset 0 2px 0 #c6ebc1, inset 0 -3px 0 #8fc797, 0 5px 0 #76b083; }
+  .hud-pct { color: var(--k); font-weight: 700; }
+  .btn-quadro, .btn-cenas, .btn-uso, .btn-ferramentas { border-width: 2px; border-radius: 7px; }
+  .btn-quadro { background: #b9e2b6; box-shadow: inset 0 2px 0 #dcf5d8, inset 0 -3px 0 #8fc797; }
+  .btn-quadro:hover, .btn-quadro.on { background: #cdeec9; box-shadow: inset 0 2px 0 #dcf5d8, inset 0 -3px 0 #8fc797; }
+  .btn-cenas { background: #f6c453; box-shadow: inset 0 2px 0 #ffe39a, inset 0 -3px 0 #d39a22; }
+  .btn-cenas:hover, .btn-cenas.on { background: #ffd56e; box-shadow: inset 0 2px 0 #ffe39a, inset 0 -3px 0 #d39a22; }
+  .btn-uso { background: #9fe0d8; box-shadow: inset 0 2px 0 #d2f6f1, inset 0 -3px 0 #68b9b0; }
+  .btn-uso:hover, .btn-uso.on { background: #b6ece5; box-shadow: inset 0 2px 0 #d2f6f1, inset 0 -3px 0 #68b9b0; }
+  .btn-ferramentas { background: #c8f05c; box-shadow: inset 0 2px 0 #eaffa8, inset 0 -3px 0 #9cc53a; }
+  .btn-ferramentas:hover, .btn-ferramentas.aberto { background: #d6f77a; border-color: var(--k); box-shadow: inset 0 2px 0 #eaffa8, inset 0 -3px 0 #9cc53a; }
+  .btn-ferramentas .ico-ferr { color: #1f6f7d; text-shadow: none; }
+  .btn-quadro kbd { border: 2px solid var(--k); color: var(--k); background: #f6c453; font-weight: 700; }
+
+  /* ---------------------------------------------------------------- cartões: moldura grossa e um bicho sentado em cima */
+  .cartao {
+    --fw: 104px; --fh: 94px; --mon-bicho: url("temas/monstrinhos/brasao.png"); --mon-pe: 4px; --mon-x: -4px; --mon-balao: calc(var(--fw) - 22px); --mon-topo: 58px;
+    border-radius: 7px; box-shadow: 0 12px 0 4px #6da87d;
+  }
+  /* quem é quem: livre = Brasão (fogo), agente que não é o Claude = Trovão (raio), revisor = Noturna (lua),
+     redator = Espinho (planta), bibliotecário = Maré (água); o maestro continua na casinha */
+  .cartao:where(:has(.tag.agente)) { --fh: 98px; --mon-bicho: url("temas/monstrinhos/trovao.png"); }
+  .cartao[data-papel="revisor"] { --fh: 94px; --mon-bicho: url("temas/monstrinhos/noturna.png"); }
+  .cartao[data-papel="redator"] { --fh: 102px; --mon-bicho: url("temas/monstrinhos/espinho.png"); }
+  .cartao[data-papel="bibliotecario"] { --fh: 94px; --mon-bicho: url("temas/monstrinhos/mare.png"); }
+  .cartao[data-papel="maestro"] { --fw: 148px; --fh: 104px; --mon-bicho: url("temas/monstrinhos/casa.png"); --mon-pe: 8px; --mon-x: 12px; --mon-balao: calc(var(--fw) + 2px); --mon-topo: 46px; }
+  .cartao::before {
+    content: ""; position: absolute; z-index: 4; left: var(--mon-x); bottom: calc(100% - var(--mon-pe)); width: var(--fw); height: var(--fh); pointer-events: none;
+    background: var(--mon-bicho) 0 0 / calc(var(--fw) * 8) calc(var(--fh) * 3) no-repeat; image-rendering: pixelated;
+    animation: mon-parado 6s step-end infinite;
+  }
+  .cartao[data-papel="revisor"]::before { animation-duration: 7.1s; }
+  .cartao[data-papel="redator"]::before { animation-duration: 5.3s; }
+  .cartao[data-papel="bibliotecario"]::before { animation-duration: 6.6s; }
+  .cartao[data-papel="maestro"]::before { background-size: calc(var(--fw) * 2) var(--fh); animation: mon-coracao 1.5s step-end infinite; }
+  /* trabalhando: o bicho solta o poder (na casa, o coração dispara); precisa de você: ele pula */
+  .cartao.ocupado::before { animation: mon-trabalha 4s step-end infinite; }
+  .cartao.atencao::before { --n: 8; background-position-y: calc(var(--fh) * -1); animation: mon-tira .9s steps(8) infinite; }
+  .cartao[data-papel="maestro"].ocupado::before, .cartao[data-papel="maestro"].atencao::before { background-position-y: 0; animation: mon-coracao .55s step-end infinite; }
+  /* precisa de você: balão de exclamação; encerrada: dormindo */
+  .cartao.atencao::after, .cartao.encerrada::after {
+    content: ""; position: absolute; z-index: 5; left: var(--mon-balao); bottom: calc(100% + var(--fh) - var(--mon-topo)); width: 20px; height: 36px; pointer-events: none;
+    background: url("temas/monstrinhos/balao-atencao.png") 0 0 / 100% 100% no-repeat; image-rendering: pixelated; animation: mon-quica .5s steps(2, jump-none) infinite alternate;
+  }
+  .cartao.encerrada { filter: saturate(.4) brightness(.9); }
+  .cartao.encerrada::before { animation: none; background-position: calc(var(--fw) * -5) 0; }
+  .cartao[data-papel="maestro"].encerrada::before { background-position: 0 0; }
+  .cartao.encerrada::after { width: 32px; height: 30px; background-image: url("temas/monstrinhos/balao-sono.png"); animation-duration: 1.3s; }
+  .cartao-fundo { border: 0; border-radius: 7px; background: #c8eac4; box-shadow: 0 0 0 4px var(--k), inset 0 0 0 3px #def5d8, inset 0 -4px 0 3px #a5d4a8; }
+  .anel { inset: -9px; border-radius: 13px; }
+  .anel i { background: conic-gradient(#ffcb05 0deg, #fff7c2 60deg, #ffcb05 120deg, #f29a2e 200deg, #ffcb05 280deg, #fff7c2 330deg, #ffcb05 360deg); }
+  .cartao.atencao .anel i { background: conic-gradient(#e2392f, #ffd0cb 25%, #e2392f 50%, #ffd0cb 75%, #e2392f); }
+  .cartao.ocupado, .cartao.atencao { box-shadow: 0 0 0 12px var(--k), 0 15px 0 12px #6da87d; }
+  .cartao.selecionado { box-shadow: 0 0 0 8px #3fb8c9, 0 0 0 11px var(--k), 0 14px 0 11px #6da87d; }
+  .cartao.alvo-ligacao, .cartao.soltando { box-shadow: 0 0 0 8px var(--cor), 0 0 0 11px var(--k), 0 14px 0 11px #6da87d; }
+  .cab { border-bottom: 3px solid #86c08f; }
+  .cab-nome {
+    color: #fff; font-size: 17px; letter-spacing: .5px; font-variation-settings: "wght" 700, "wdth" 92;
+    -webkit-text-stroke: 3.5px var(--k); paint-order: stroke fill; padding: 0 3px; margin: 0 -3px;
+  }
+  .cab-nome-campo { color: var(--k); -webkit-text-stroke: 0; background: #ecfae7; box-shadow: 0 0 0 3px #ffcb05; border: 2px solid var(--k); }
+  .orbe { width: 12px; height: 12px; border-radius: 3px; border: 2px solid var(--k); box-shadow: inset -2px -2px 0 rgb(0 0 0 / .22); }
+  .cartao.ocupado .orbe, .cartao.atencao .orbe { box-shadow: inset -2px -2px 0 rgb(0 0 0 / .22); }
+  .tag { border: 2px solid var(--k); border-radius: 5px; padding: 0 7px; background: #e6f6e0; color: var(--k); font-size: 11.5px; }
+  .tag.maestro { color: var(--k); background: #ffd35a; box-shadow: none; }
+  .tag.modelo { background: #fff; border: 2px solid var(--k); }
+  .estado.ocupado { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: #8a4b00; animation: none; }
+  .modos { border: 2px solid var(--k); border-radius: 6px; background: #a9d6aa; }
+  .modos button { border-radius: 3px; color: var(--k); font-weight: 600; }
+  .modos button.ativo { background: #62d362; color: var(--k); box-shadow: none; }
+  .cab-btn { color: var(--k); }
+  .rodape { border-top: 3px solid #86c08f; }
+  .porta { background: #fff; border: 3px solid var(--k); box-shadow: none; }
+
+  .cartao.ocupado .orbe, .cartao.atencao .orbe { animation: mon-pisca .5s steps(2, jump-none) infinite alternate; }
+  /* conversa dentro do cartão */
+  .conv-entrada { border: 2px solid var(--k); border-radius: 7px; background: #ecfae7; box-shadow: inset 0 3px 0 #cfe9ca; }
+  .conv-entrada:focus { border-color: var(--k); box-shadow: inset 0 3px 0 #cfe9ca, 0 0 0 3px #ffcb05; }
+  .conv-enviar, .conv-parar { border: 2px solid var(--k); border-radius: 7px; }
+  .conv-enviar { background: #c8f05c; box-shadow: inset 0 2px 0 #eaffa8, inset 0 -3px 0 #9cc53a; }
+  .conv-enviar i { border-bottom-color: var(--k); }
+  .conv-parar { background: #f4a7a0; box-shadow: inset 0 2px 0 #ffd0cb, inset 0 -3px 0 #d9776f; }
+  .conv-voce-txt { border: 2px solid var(--k); border-radius: 8px 8px 2px 8px; background: #fffdf2; color: var(--k); box-shadow: 0 3px 0 rgb(11 23 16 / .22); }
+  .conv-digitando i { border-radius: 1px; box-shadow: none; }
+  .conv-arq-botao { border: 2px solid var(--k); border-radius: 6px; background: #e6f6e0; color: var(--k); }
+
+  /* ---------------------------------------------------------------- avisos, menus e diálogos */
+  .aviso, .dlg, .ferramentas-menu, .menu-fio, .resultados {
+    border: 3px solid var(--k); box-shadow: 0 6px 0 rgb(11 23 16 / .28); backdrop-filter: none; -webkit-backdrop-filter: none; background: rgb(var(--superficie-alta));
+  }
+  .aviso { border-radius: 9px; }
+  /* no diálogo a moldura grossa é sombra, para não mudar a medida (a borda de 3 px cortava o rodapé) */
+  .dlg { border: 1px solid var(--k); border-radius: 12px; box-shadow: 0 0 0 2px var(--k), 0 8px 0 2px rgb(11 23 16 / .28); }
+  .dlg header h2 { font-family: var(--mon-fonte); font-variation-settings: "wght" 700, "wdth" 92; }
+  .tema-cartao { border-width: 2px; }
+
+  /* ---------------------------------------------------------------- fios: miolo colorido entre duas linhas de tinta */
+  .fios { shape-rendering: crispEdges; }
+  .fio .halo { stroke: var(--k); opacity: 1; stroke-width: 9; }
+  .fio .linha { stroke-width: 5; }
+  .fio .fluxo { stroke: #fff; stroke-width: 3; stroke-dasharray: 4 12; stroke-linecap: butt; }
+  .fio.ativo .halo { opacity: 1; stroke-width: 13; }
+  .fio.ativo .linha { stroke-width: 7; }
+  .fio.ativo .fluxo { stroke-width: 4; stroke-dasharray: 6 10; }
+  .fio:hover .halo { opacity: 1; }
+  .fio:hover .linha { stroke-width: 6; }
+
+  /* ---------------------------------------------------------------- palco vazio: o Brasão dá as boas-vindas */
+  .hero-orbe {
+    --fw: 156px; --fh: 141px; width: var(--fw); height: var(--fh); margin-bottom: 10px; image-rendering: pixelated;
+    background: url("temas/monstrinhos/brasao-chao.png") 0 0 / calc(var(--fw) * 8) calc(var(--fh) * 3) no-repeat; animation: mon-heroi 7s step-end infinite;
+  }
+  .hero-orbe i, .hero-orbe::after { display: none; }
+  /* fora do palco (cérebro, código, fluxos) os bichos saem de cena: ficam só as árvores */
+  /* fora do palco (a raiz ganha data-vista em main.js; o :not(#_) só mantém o peso que a regra tinha com "body:has(#palco.oculta)") */
+  &[data-vista]:not([data-vista="palco"]):not(#_) body .aurora :is(i), &[data-vista]:not([data-vista="palco"]):not(#_) body .aurora::before, &[data-vista]:not([data-vista="palco"]):not(#_) body .aurora::after { display: none; }
+  .hero h1 { color: #fff; background: none; -webkit-background-clip: border-box; background-clip: border-box; -webkit-text-stroke: 6px var(--k); paint-order: stroke fill; font-variation-settings: "wght" 700, "wdth" 92; letter-spacing: .8px; }
+  .hero p { color: #1f4a33; font-weight: 600; }
+
+  /* ---------------------------------------------------------------- modo leve e "menos movimento": o cenário fica, os bichos param */
+  &[data-leve] .aurora { display: block; }
+  &[data-leve] .aurora i, &[data-leve] .aurora::after, &[data-leve] .cartao:not(.ocupado):not(.atencao)::before, &[data-leve] .hero-orbe { animation: none; }
+  &[data-leve] .aurora::before, &[data-leve] .aurora i::after { display: none; }
+  &[data-leve] .aurora i:nth-child(1) { scale: -1 1; }
+  &[data-leve] .aurora::after { background-position: calc(var(--fw) * -4) 0; }
+  &[data-leve] .cartao { box-shadow: 0 12px 0 4px #6da87d; }
+  &[data-leve] .cartao.ocupado, &[data-leve] .cartao.atencao { box-shadow: 0 0 0 12px var(--k), 0 15px 0 12px #6da87d; }
+  &[data-leve] .cartao.selecionado { box-shadow: 0 0 0 8px #3fb8c9, 0 0 0 11px var(--k), 0 14px 0 11px #6da87d; }
+  &[data-leve] .cartao.alvo-ligacao, &[data-leve] .cartao.soltando { box-shadow: 0 0 0 8px var(--cor), 0 0 0 11px var(--k), 0 14px 0 11px #6da87d; }
+  &[data-leve] .topo { background: #acdaab; }
+}
+/* os quadros: uma tira de --n quadros de largura --fw (a linha da folha é escolhida com background-position-y) */
+@keyframes mon-tira { to { background-position-x: calc(var(--fw) * var(--n) * -1); } }
+@keyframes mon-coracao {
+  0%, 100% { background-position-x: 0; }
+  60% { background-position-x: calc(var(--fw) * -1); } 70% { background-position-x: 0; }
+  80% { background-position-x: calc(var(--fw) * -1); } 90% { background-position-x: 0; }
+}
+/* a batalha (32 s): 0 a 6 s entram, 8,6 a 10,6 o fogo, 13,1 a 15,1 a água, 18 a 24 voltam. Quem apanha recua um pouco. */
+@keyframes mon-duelo-a {
+  0% { translate: -20vw 0; scale: -1 1; } 18.75% { translate: 0 0; scale: -1 1; }
+  42.2% { translate: 0 0; } 43% { translate: -14px 0; } 47.8% { translate: -14px 0; } 49% { translate: 0 0; }
+  56.24% { translate: 0 0; scale: -1 1; } 56.25% { translate: 0 0; scale: 1 1; }
+  75% { translate: -20vw 0; scale: 1 1; } 99.99% { translate: -20vw 0; scale: 1 1; } 100% { translate: -20vw 0; scale: -1 1; }
+}
+@keyframes mon-duelo-b {
+  0% { translate: 22vw 0; scale: 1 1; } 18.75% { translate: 0 0; scale: 1 1; }
+  28.1% { translate: 0 0; } 28.9% { translate: 14px 0; } 33.75% { translate: 14px 0; } 35% { translate: 0 0; }
+  56.24% { translate: 0 0; scale: 1 1; } 56.25% { translate: 0 0; scale: -1 1; }
+  75% { translate: 22vw 0; scale: -1 1; } 99.99% { translate: 22vw 0; scale: -1 1; } 100% { translate: 22vw 0; scale: 1 1; }
+}
+@keyframes mon-frente { 0% { z-index: 1; } 37.5%, 100% { z-index: 0; } }
+@keyframes mon-jato-a {
+  0%, 100% { opacity: 0; clip-path: inset(0 0 0 70%); }
+  26.87% { opacity: 1; clip-path: inset(0 0 0 70%); } 27.19% { opacity: 1; clip-path: inset(0 0 0 35%); } 27.5% { opacity: 1; clip-path: inset(0); }
+  33.12% { opacity: 0; clip-path: inset(0); }
+}
+@keyframes mon-jato-b {
+  0%, 100% { opacity: 0; clip-path: inset(0 0 0 70%); }
+  40.94% { opacity: 1; clip-path: inset(0 0 0 70%); } 41.25% { opacity: 1; clip-path: inset(0 0 0 35%); } 41.56% { opacity: 1; clip-path: inset(0); }
+  47.19% { opacity: 0; clip-path: inset(0); }
+}
+/* a ronda do Trovão (26 s): anda 8 s, descarrega de 9,6 a 11,6 s, volta */
+@keyframes mon-ronda {
+  0% { translate: 0 0; scale: 1 1; } 30.77% { translate: 18vw 0; scale: 1 1; } 49.99% { translate: 18vw 0; scale: 1 1; } 50% { translate: 18vw 0; scale: -1 1; }
+  80.77% { translate: 0 0; scale: -1 1; } 99.99% { translate: 0 0; scale: -1 1; } 100% { translate: 0 0; scale: 1 1; }
+}
+@keyframes mon-raios { 0%, 100% { opacity: 0; } 36.92% { opacity: 1; } 44.62% { opacity: 0; } }
+@keyframes mon-travessia {
+  0% { translate: 104vw 0; } 7% { translate: 80vw 26px; } 14% { translate: 56vw -4px; } 21% { translate: 32vw 22px; } 28% { translate: 8vw 2px; }
+  34%, 100% { translate: -170px 14px; }
+}
+@keyframes mon-pisca { to { opacity: .35; } }
+@keyframes mon-quica { to { translate: 0 -4px; } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-tema="monstrinhos"] .aurora i, :root[data-tema="monstrinhos"] .aurora::after,
+  :root[data-tema="monstrinhos"] .cartao::before, :root[data-tema="monstrinhos"] .cartao::after, :root[data-tema="monstrinhos"] .hero-orbe { animation: none !important; }
+  :root[data-tema="monstrinhos"] .aurora::before, :root[data-tema="monstrinhos"] .aurora i::after { display: none; }
+  :root[data-tema="monstrinhos"] .aurora i:nth-child(1) { scale: -1 1; }
+  :root[data-tema="monstrinhos"] .aurora::after { background-position: calc(var(--fw) * -4) 0; }
+}
+/* quadros de animação gerados (bench/mon/gerar2.js): cada parada troca o quadro da folha; usar com step-end */
+@keyframes mon-duelo-fogo {
+  0%,1.75%,3.5%,5.25%,7%,8.75%,10.5%,12.25%,14%,15.75%,17.5%,56.25%,58%,59.75%,61.5%,63.25%,65%,66.75%,68.5%,70.25%,72%,73.75% { background-position: calc(var(--fw) * -6) 0; }
+  0.44%,1.31%,2.19%,3.06%,3.94%,4.81%,5.69%,6.56%,7.44%,8.31%,9.19%,10.06%,10.94%,11.81%,12.69%,13.56%,14.44%,15.31%,16.19%,17.06%,17.94%,18.75%,34.38%,37.97%,52.81%,56.69%,57.56%,58.44%,59.31%,60.19%,61.06%,61.94%,62.81%,63.69%,64.56%,65.44%,66.31%,67.19%,68.06%,68.94%,69.81%,70.69%,71.56%,72.44%,73.31%,74.19%,75%,81.09%,91.25%,96.09% { background-position: 0 0; }
+  0.88%,2.63%,4.38%,6.13%,7.88%,9.63%,11.38%,13.13%,14.88%,16.62%,18.37%,57.13%,58.88%,60.63%,62.38%,64.13%,65.88%,67.63%,69.38%,71.13%,72.88%,74.63% { background-position: calc(var(--fw) * -7) 0; }
+  21.88%,37.5%,42.66%,43.59%,44.53%,45.47%,46.41%,47.34%,78.75%,95.63% { background-position: calc(var(--fw) * -1) 0; }
+  22.34%,53.13% { background-position: calc(var(--fw) * -2) 0; }
+  25%,84.38% { background-position: 0 calc(var(--fh) * -2); }
+  25.94%,85.16% { background-position: calc(var(--fw) * -1) calc(var(--fh) * -2); }
+  26.88%,28.59%,30.31%,32.03%,85.94%,87.66%,89.38% { background-position: calc(var(--fw) * -2) calc(var(--fh) * -2); }
+  27.22%,28.94%,30.66%,32.38%,86.28%,88%,89.72% { background-position: calc(var(--fw) * -3) calc(var(--fh) * -2); }
+  27.56%,29.28%,31%,32.72%,86.63%,88.34%,90.06% { background-position: calc(var(--fw) * -4) calc(var(--fh) * -2); }
+  27.91%,29.63%,31.34%,33.06%,86.97%,88.69% { background-position: calc(var(--fw) * -5) calc(var(--fh) * -2); }
+  28.25%,29.97%,31.69%,87.31%,89.03% { background-position: calc(var(--fw) * -6) calc(var(--fh) * -2); }
+  33.13%,90.31% { background-position: calc(var(--fw) * -7) calc(var(--fh) * -2); }
+  42.19%,43.13%,44.06%,45%,45.94%,46.88% { background-position: calc(var(--fw) * -5) 0; }
+  47.81%,50.31% { background-position: 0 calc(var(--fh) * -1); }
+  48.13%,50.63% { background-position: calc(var(--fw) * -1) calc(var(--fh) * -1); }
+  48.44%,50.94% { background-position: calc(var(--fw) * -2) calc(var(--fh) * -1); }
+  48.75%,51.25% { background-position: calc(var(--fw) * -3) calc(var(--fh) * -1); }
+  49.06%,51.56% { background-position: calc(var(--fw) * -4) calc(var(--fh) * -1); }
+  49.38%,51.88% { background-position: calc(var(--fw) * -5) calc(var(--fh) * -1); }
+  49.69%,52.19% { background-position: calc(var(--fw) * -6) calc(var(--fh) * -1); }
+  50%,52.5% { background-position: calc(var(--fw) * -7) calc(var(--fh) * -1); }
+  79.22% { background-position: calc(var(--fw) * -3) 0; }
+}
+@keyframes mon-duelo-agua {
+  0%,1.75%,3.5%,5.25%,7%,8.75%,10.5%,12.25%,14%,15.75%,17.5%,56.25%,58%,59.75%,61.5%,63.25%,65%,66.75%,68.5%,70.25%,72%,73.75% { background-position: calc(var(--fw) * -6) 0; }
+  0.44%,1.31%,2.19%,3.06%,3.94%,4.81%,5.69%,6.56%,7.44%,8.31%,9.19%,10.06%,10.94%,11.81%,12.69%,13.56%,14.44%,15.31%,16.19%,17.06%,17.94%,18.75%,23.75%,38.75%,48.44%,51.09%,56.69%,57.56%,58.44%,59.31%,60.19%,61.06%,61.94%,62.81%,63.69%,64.56%,65.44%,66.31%,67.19%,68.06%,68.94%,69.81%,70.69%,71.56%,72.44%,73.31%,74.19%,75%,80.16%,85.78% { background-position: 0 0; }
+  0.88%,2.63%,4.38%,6.13%,7.88%,9.63%,11.38%,13.13%,14.88%,16.63%,18.37%,57.13%,58.88%,60.63%,62.38%,64.13%,65.88%,67.63%,69.38%,71.13%,72.88%,74.63% { background-position: calc(var(--fw) * -7) 0; }
+  20.63%,53.13% { background-position: calc(var(--fw) * -2) 0; }
+  28.13%,29.06%,30%,30.94%,31.88%,32.81% { background-position: calc(var(--fw) * -5) 0; }
+  28.59%,29.53%,30.47%,31.41%,32.34%,33.28%,50.63%,79.69% { background-position: calc(var(--fw) * -1) 0; }
+  33.75%,36.25% { background-position: 0 calc(var(--fh) * -1); }
+  34.06%,36.56% { background-position: calc(var(--fw) * -1) calc(var(--fh) * -1); }
+  34.38%,36.88% { background-position: calc(var(--fw) * -2) calc(var(--fh) * -1); }
+  34.69%,37.19% { background-position: calc(var(--fw) * -3) calc(var(--fh) * -1); }
+  35%,37.5% { background-position: calc(var(--fw) * -4) calc(var(--fh) * -1); }
+  35.31%,37.81% { background-position: calc(var(--fw) * -5) calc(var(--fh) * -1); }
+  35.63%,38.13% { background-position: calc(var(--fw) * -6) calc(var(--fh) * -1); }
+  35.94%,38.44% { background-position: calc(var(--fw) * -7) calc(var(--fh) * -1); }
+  39.06%,92.19% { background-position: 0 calc(var(--fh) * -2); }
+  40%,92.97% { background-position: calc(var(--fw) * -1) calc(var(--fh) * -2); }
+  40.94%,42.66%,44.38%,46.09%,93.75%,95.47%,97.19% { background-position: calc(var(--fw) * -2) calc(var(--fh) * -2); }
+  41.28%,43%,44.72%,46.44%,94.09%,95.81%,97.53% { background-position: calc(var(--fw) * -3) calc(var(--fh) * -2); }
+  41.63%,43.34%,45.06%,46.78%,94.44%,96.16%,97.88% { background-position: calc(var(--fw) * -4) calc(var(--fh) * -2); }
+  41.97%,43.69%,45.41%,47.13%,94.78%,96.5% { background-position: calc(var(--fw) * -5) calc(var(--fh) * -2); }
+  42.31%,44.03%,45.75%,95.13%,96.84% { background-position: calc(var(--fw) * -6) calc(var(--fh) * -2); }
+  47.19%,98.13% { background-position: calc(var(--fw) * -7) calc(var(--fh) * -2); }
+  83.91% { background-position: calc(var(--fw) * -3) 0; }
+}
+@keyframes mon-trovao {
+  0%,2.46%,4.92%,7.38%,9.85%,12.31%,14.77%,17.23%,19.69%,22.15%,24.62%,27.08%,29.54%,50%,52.46%,54.92%,57.38%,59.85%,62.31%,64.77%,67.23%,69.69%,72.15%,74.62%,77.08%,79.54% { background-position: calc(var(--fw) * -6) 0; }
+  0.62%,1.85%,3.08%,4.31%,5.54%,6.77%,8%,9.23%,10.46%,11.69%,12.92%,14.15%,15.38%,16.62%,17.85%,19.08%,20.31%,21.54%,22.77%,24%,25.23%,26.46%,27.69%,28.92%,30.15%,50.62%,51.85%,53.08%,54.31%,55.54%,56.77%,58%,59.23%,60.46%,61.69%,62.92%,64.15%,65.38%,66.62%,67.85%,69.08%,70.31%,71.54%,72.77%,74%,75.23%,76.46%,77.69%,78.92%,80.15%,86.54%,92.88% { background-position: 0 0; }
+  1.23%,3.69%,6.15%,8.62%,11.08%,13.54%,16%,18.46%,20.92%,23.38%,25.85%,28.31%,51.23%,53.69%,56.15%,58.62%,61.08%,63.54%,66%,68.46%,70.92%,73.38%,75.85%,78.31% { background-position: calc(var(--fw) * -7) 0; }
+  34.04%,92.31% { background-position: calc(var(--fw) * -1) 0; }
+  34.62% { background-position: 0 calc(var(--fh) * -2); }
+  35.77% { background-position: calc(var(--fw) * -1) calc(var(--fh) * -2); }
+  36.92%,38.85%,40.77%,42.69% { background-position: calc(var(--fw) * -2) calc(var(--fh) * -2); }
+  37.31%,39.23%,41.15%,43.08% { background-position: calc(var(--fw) * -3) calc(var(--fh) * -2); }
+  37.69%,39.62%,41.54%,43.46% { background-position: calc(var(--fw) * -4) calc(var(--fh) * -2); }
+  38.08%,40%,41.92%,43.85% { background-position: calc(var(--fw) * -5) calc(var(--fh) * -2); }
+  38.46%,40.38%,42.31%,44.23% { background-position: calc(var(--fw) * -6) calc(var(--fh) * -2); }
+  44.62% { background-position: calc(var(--fw) * -7) calc(var(--fh) * -2); }
+  46.15% { background-position: calc(var(--fw) * -2) 0; }
+  84.62% { background-position: calc(var(--fw) * -3) 0; }
+}
+@keyframes mon-parado {
+  0%,29.17%,58.33%,74.17%,90% { background-position: 0 0; }
+  26.67%,97.5% { background-position: calc(var(--fw) * -1) 0; }
+  49.17% { background-position: calc(var(--fw) * -2) 0; }
+  68.33% { background-position: calc(var(--fw) * -3) 0; }
+  83.33% { background-position: calc(var(--fw) * -4) 0; }
+}
+@keyframes mon-trabalha {
+  0% { background-position: 0 calc(var(--fh) * -2); }
+  5% { background-position: calc(var(--fw) * -1) calc(var(--fh) * -2); }
+  10%,23.75%,37.5%,51.25%,65%,78.75% { background-position: calc(var(--fw) * -2) calc(var(--fh) * -2); }
+  12.75%,26.5%,40.25%,54%,67.75%,81.5% { background-position: calc(var(--fw) * -3) calc(var(--fh) * -2); }
+  15.5%,29.25%,43%,56.75%,70.5%,84.25% { background-position: calc(var(--fw) * -4) calc(var(--fh) * -2); }
+  18.25%,32%,45.75%,59.5%,73.25%,87% { background-position: calc(var(--fw) * -5) calc(var(--fh) * -2); }
+  21%,34.75%,48.5%,62.25%,76%,89.75% { background-position: calc(var(--fw) * -6) calc(var(--fh) * -2); }
+  92.5% { background-position: calc(var(--fw) * -7) calc(var(--fh) * -2); }
+}
+@keyframes mon-heroi {
+  0%,20.71%,43.57%,85%,95.71% { background-position: 0 0; }
+  18.57%,93.57% { background-position: calc(var(--fw) * -1) 0; }
+  33.57% { background-position: calc(var(--fw) * -2) 0; }
+  50.71% { background-position: 0 calc(var(--fh) * -2); }
+  54.29% { background-position: calc(var(--fw) * -1) calc(var(--fh) * -2); }
+  57.86%,65.71%,73.57% { background-position: calc(var(--fw) * -2) calc(var(--fh) * -2); }
+  59.43%,67.29%,75.14% { background-position: calc(var(--fw) * -3) calc(var(--fh) * -2); }
+  61%,68.86%,76.71% { background-position: calc(var(--fw) * -4) calc(var(--fh) * -2); }
+  62.57%,70.43%,78.29% { background-position: calc(var(--fw) * -5) calc(var(--fh) * -2); }
+  64.14%,72%,79.86% { background-position: calc(var(--fw) * -6) calc(var(--fh) * -2); }
+  80.71% { background-position: calc(var(--fw) * -7) calc(var(--fh) * -2); }
+}
+@keyframes mon-espinho {
+  0%,20% { background-position: 0 0; }
+  16.67%,87.5% { background-position: calc(var(--fw) * -1) 0; }
+  27.5% { background-position: calc(var(--fw) * -2) 0; }
+  28.5% { background-position: calc(var(--fw) * -3) 0; }
+  29.5%,38.25%,51.58% { background-position: calc(var(--fw) * -4) 0; }
+  37%,80.92% { background-position: calc(var(--fw) * -5) 0; }
+  42.42% { background-position: calc(var(--fw) * -6) 0; }
+  48.25% { background-position: calc(var(--fw) * -7) 0; }
+  54.08% { background-position: calc(var(--fw) * -8) 0; }
+  58.25%,62.25%,66.25%,70.25% { background-position: calc(var(--fw) * -9) 0; }
+  59.25%,63.25%,67.25%,71.25% { background-position: calc(var(--fw) * -10) 0; }
+  60.25%,64.25%,68.25%,72.25% { background-position: calc(var(--fw) * -11) 0; }
+  61.25%,65.25%,69.25%,73.25% { background-position: calc(var(--fw) * -12) 0; }
+  74.25%,82.17% { background-position: calc(var(--fw) * -13) 0; }
+  85.5% { background-position: calc(var(--fw) * -14) 0; }
+  86.5% { background-position: calc(var(--fw) * -15) 0; }
+}
+/* <<< tema monstrinhos */
+
+/* >>> tema neon-city */
+/* ================================================================== tema Neon City
+   Noite de neon: fundo quase preto, grade azulada, bordas rosa e ciano que brilham, fios como trilhas de circuito.
+   Tudo em CSS (as trilhas em volta dos cartões são SVG embutido); nada de imagem de fundo. */
+:root[data-tema="neon-city"] {
+  --bg: #05030a; --superficie: 9 11 28; --superficie-alta: 14 17 40; --veu: 3 2 8;
+  --acento1: 255 42 109; --acento2: 5 217 232; --acento3: 249 200 14;
+  --texto: #eaf6ff; --discreto: #93a6c8; --apagado: #54617f; --codigo: #070818; --fundo-terminal: #070818;
+  --raio: 4px; --rosa: #ff2a6d; --ciano: #05d9e8; --ouro: #f9c80e;
+  --neon-fonte: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+
+  /* ---------------------------------------------------------------- fundo: noite, grade e uma faixa de luz que varre */
+  .aurora { background: radial-gradient(ellipse 80% 70% at 50% 48%, #0b1236 0%, #070a1e 46%, #05030a 82%); }
+  .aurora i { display: none; }
+  .aurora::before {
+    content: ""; position: absolute; inset: 0; opacity: .5;
+    background: repeating-linear-gradient(0deg, rgb(120 170 255 / .05) 0 1px, transparent 1px 3px);
+  }
+  .aurora::after {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 22vh; opacity: .55;
+    background: linear-gradient(180deg, transparent, rgb(5 217 232 / .05) 45%, rgb(255 42 109 / .04) 55%, transparent);
+    animation: neon-varre 9s linear infinite;
+  }
+  .grade {
+    background-image: linear-gradient(rgb(70 110 230 / .11) 1px, transparent 1px), linear-gradient(90deg, rgb(70 110 230 / .11) 1px, transparent 1px);
+    background-size: calc(var(--gs, 28px) * 2) calc(var(--gs, 28px) * 2);
+  }
+
+  /* ---------------------------------------------------------------- barra do topo */
+  .topo {
+    background: rgb(7 9 24 / .86); border: 1px solid rgb(5 217 232 / .5); border-radius: 12px;
+    box-shadow: 0 0 22px rgb(5 217 232 / .16), inset 0 0 26px rgb(5 217 232 / .05);
+  }
+  .marca-nome {
+    background: none; -webkit-background-clip: border-box; background-clip: border-box; animation: none;
+    color: #eaf6ff; font-family: var(--neon-fonte); font-weight: 700; letter-spacing: .02em; text-shadow: 0 0 10px rgb(5 217 232 / .55);
+  }
+  .seg { border: 1px solid rgb(5 217 232 / .75); background: rgb(5 217 232 / .05); box-shadow: 0 0 12px rgb(5 217 232 / .22), inset 0 0 10px rgb(5 217 232 / .08); }
+  .seg-pilula { background: linear-gradient(120deg, #a6ec3b, #f6e04a); box-shadow: 0 0 16px rgb(200 236 60 / .6); border: 0; }
+  .seg button { color: #cfe3ff; }
+  .seg button.ativo { color: #10150a; }
+  .busca input { background: rgb(9 11 28 / .75); border: 1px solid rgb(130 160 230 / .32); }
+  .busca input:focus { border-color: var(--ciano); box-shadow: 0 0 0 1px var(--ciano), 0 0 16px rgb(5 217 232 / .35); }
+  .btn, .btn-icone { background: rgb(10 12 30 / .85); border: 1px solid rgb(130 160 230 / .36); color: #eaf6ff; }
+  .btn:hover, .btn-icone:hover { border-color: var(--ciano); box-shadow: 0 0 14px rgb(5 217 232 / .35); }
+  .btn-brilho {
+    background: linear-gradient(120deg, #ff2a6d, #ff5a4f); color: #fff; border: 1px solid #ff86ab;
+    box-shadow: 0 0 20px rgb(255 42 109 / .6), inset 0 1px 0 rgb(255 255 255 / .25);
+  }
+  .btn-brilho:hover { box-shadow: 0 0 30px rgb(255 42 109 / .85), inset 0 1px 0 rgb(255 255 255 / .25); }
+
+  /* ---------------------------------------------------------------- barra de baixo */
+  .hud-dica { color: #22c7dc; }
+  .hud-zoom { background: rgb(7 9 24 / .88); border: 1px solid rgb(5 217 232 / .5); box-shadow: 0 0 20px rgb(5 217 232 / .15); }
+  .hud-pct { color: var(--ciano); font-family: var(--neon-fonte); }
+  .btn-quadro, .btn-cenas, .btn-uso, .btn-ferramentas { background: rgb(10 12 30 / .9); color: #eaf6ff; }
+  .btn-quadro { border: 1px solid #a6ec3b; box-shadow: 0 0 10px rgb(166 236 59 / .3); }
+  .btn-cenas, .btn-uso, .btn-ferramentas { border: 1px solid rgb(255 42 109 / .8); box-shadow: 0 0 10px rgb(255 42 109 / .25); }
+
+  /* ---------------------------------------------------------------- cartões: moldura de neon, cantoneiras e trilhas de circuito */
+  .cartao {
+    --neon: var(--ciano); --neon-tl: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%2270%22 viewBox=%220 0 200 70%22 fill=%22none%22%3E %3Cg stroke=%22%2305d9e8%22 stroke-width=%221.4%22 stroke-linejoin=%22round%22 opacity=%22.85%22%3E%3Cpath d=%22M40 70V44L58 26H120L132 14%22/%3E%3Cpath d=%22M52 70V52L66 38H150V20%22/%3E%3Cpath d=%22M64 70V58L72 50H176L186 40%22/%3E%3Cpath d=%22M28 70V36L18 26V10%22/%3E%3Cpath d=%22M76 70V62H112%22/%3E%3Crect x=%2284%22 y=%226%22 width=%2222%22 height=%2212%22 rx=%221%22/%3E%3Cpath d=%22M88 18v4M94 18v4M100 18v4M88 6V2M94 6V2M100 6V2%22/%3E%3C/g%3E %3Cg fill=%22%23f9c80e%22%3E%3Ccircle cx=%22132%22 cy=%2214%22 r=%222.4%22/%3E%3Ccircle cx=%22150%22 cy=%2220%22 r=%222.4%22/%3E%3Ccircle cx=%22186%22 cy=%2240%22 r=%222.4%22/%3E%3Ccircle cx=%2218%22 cy=%2210%22 r=%222.4%22/%3E%3Ccircle cx=%22112%22 cy=%2262%22 r=%222.4%22/%3E%3C/g%3E%3C/svg%3E"); --neon-br: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22170%22 height=%2256%22 viewBox=%220 0 170 56%22 fill=%22none%22%3E %3Cg stroke=%22%2305d9e8%22 stroke-width=%221.4%22 stroke-linejoin=%22round%22 opacity=%22.85%22%3E%3Cpath d=%22M120 0V14L108 26H44%22/%3E%3Cpath d=%22M132 0V22L122 32H76V46%22/%3E%3Cpath d=%22M144 0V10L156 22V42%22/%3E%3Cpath d=%22M108 0V8H88%22/%3E%3Cpath d=%22M52 38h14M52 42h14M52 46h14%22/%3E%3C/g%3E %3Cg fill=%22%23f9c80e%22%3E%3Ccircle cx=%2244%22 cy=%2226%22 r=%222.4%22/%3E%3Ccircle cx=%2276%22 cy=%2246%22 r=%222.4%22/%3E%3Ccircle cx=%22156%22 cy=%2242%22 r=%222.4%22/%3E%3Ccircle cx=%2288%22 cy=%228%22 r=%222.4%22/%3E%3C/g%3E%3C/svg%3E");
+    box-shadow: 0 0 22px -2px color-mix(in srgb, var(--neon) 55%, transparent), 0 24px 60px rgb(0 0 0 / .6);
+  }
+  .cartao[data-papel="maestro"], .cartao[data-papel="revisor"] { --neon: var(--rosa); --neon-tl: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%2270%22 viewBox=%220 0 200 70%22 fill=%22none%22%3E %3Cg stroke=%22%23ff2a6d%22 stroke-width=%221.4%22 stroke-linejoin=%22round%22 opacity=%22.85%22%3E%3Cpath d=%22M40 70V44L58 26H120L132 14%22/%3E%3Cpath d=%22M52 70V52L66 38H150V20%22/%3E%3Cpath d=%22M64 70V58L72 50H176L186 40%22/%3E%3Cpath d=%22M28 70V36L18 26V10%22/%3E%3Cpath d=%22M76 70V62H112%22/%3E%3Crect x=%2284%22 y=%226%22 width=%2222%22 height=%2212%22 rx=%221%22/%3E%3Cpath d=%22M88 18v4M94 18v4M100 18v4M88 6V2M94 6V2M100 6V2%22/%3E%3C/g%3E %3Cg fill=%22%23f9c80e%22%3E%3Ccircle cx=%22132%22 cy=%2214%22 r=%222.4%22/%3E%3Ccircle cx=%22150%22 cy=%2220%22 r=%222.4%22/%3E%3Ccircle cx=%22186%22 cy=%2240%22 r=%222.4%22/%3E%3Ccircle cx=%2218%22 cy=%2210%22 r=%222.4%22/%3E%3Ccircle cx=%22112%22 cy=%2262%22 r=%222.4%22/%3E%3C/g%3E%3C/svg%3E"); --neon-br: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22170%22 height=%2256%22 viewBox=%220 0 170 56%22 fill=%22none%22%3E %3Cg stroke=%22%23ff2a6d%22 stroke-width=%221.4%22 stroke-linejoin=%22round%22 opacity=%22.85%22%3E%3Cpath d=%22M120 0V14L108 26H44%22/%3E%3Cpath d=%22M132 0V22L122 32H76V46%22/%3E%3Cpath d=%22M144 0V10L156 22V42%22/%3E%3Cpath d=%22M108 0V8H88%22/%3E%3Cpath d=%22M52 38h14M52 42h14M52 46h14%22/%3E%3C/g%3E %3Cg fill=%22%23f9c80e%22%3E%3Ccircle cx=%2244%22 cy=%2226%22 r=%222.4%22/%3E%3Ccircle cx=%2276%22 cy=%2246%22 r=%222.4%22/%3E%3Ccircle cx=%22156%22 cy=%2242%22 r=%222.4%22/%3E%3Ccircle cx=%2288%22 cy=%228%22 r=%222.4%22/%3E%3C/g%3E%3C/svg%3E"); }
+  .cartao-fundo {
+    border: 2px solid var(--neon); border-radius: 3px;
+    background:
+      linear-gradient(rgb(80 120 230 / .07) 1px, transparent 1px) 0 0 / 100% 24px,
+      linear-gradient(90deg, rgb(80 120 230 / .07) 1px, transparent 1px) 0 0 / 24px 100%,
+      linear-gradient(180deg, rgb(12 15 38 / .94), rgb(6 8 22 / .94));
+    box-shadow: inset 0 0 30px color-mix(in srgb, var(--neon) 13%, transparent), 0 0 3px var(--neon);
+  }
+  /* cantoneiras */
+  .cartao::after {
+    content: ""; position: absolute; inset: -4px; z-index: 5; pointer-events: none;
+    --q: linear-gradient(color-mix(in srgb, var(--neon) 60%, #fff), color-mix(in srgb, var(--neon) 60%, #fff));
+    background: var(--q) left top, var(--q) right top, var(--q) left bottom, var(--q) right bottom; background-size: 9px 9px; background-repeat: no-repeat;
+    filter: drop-shadow(0 0 5px var(--neon));
+  }
+  /* trilhas de circuito saindo por cima e por baixo do cartão */
+  .cartao::before {
+    content: ""; position: absolute; inset: -68px -30px -54px -30px; z-index: -1; pointer-events: none; opacity: .5;
+    background: var(--neon-tl) left 30px top / 200px 70px no-repeat, var(--neon-br) right 30px bottom / 170px 56px no-repeat;
+    transition: opacity .4s;
+  }
+  .cartao.ocupado::before { opacity: 1; animation: neon-pulso 1.6s ease-in-out infinite; }
+  .cartao.ocupado { box-shadow: 0 0 34px 0 color-mix(in srgb, var(--neon) 70%, transparent), 0 24px 60px rgb(0 0 0 / .6); }
+  .cartao.atencao { --neon: var(--ouro); }
+  .cartao.selecionado { box-shadow: 0 0 0 2px #fff, 0 0 30px 2px var(--neon), 0 24px 60px rgb(0 0 0 / .6); }
+  .anel i { background: conic-gradient(transparent 0deg, transparent 190deg, var(--rosa) 250deg, #fff 300deg, var(--ciano) 340deg, transparent 360deg); }
+  .cab { border-bottom: 1px solid color-mix(in srgb, var(--neon) 32%, transparent); }
+  .cab-nome { font-family: var(--neon-fonte); font-weight: 700; color: #fff; text-shadow: 0 0 9px color-mix(in srgb, var(--neon) 80%, transparent); }
+  .cartao.ocupado .cab-nome { animation: neon-falha 3.2s steps(1) infinite; }
+  .orbe { background: var(--neon); box-shadow: 0 0 9px var(--neon); }
+  .tag { border-radius: 999px; border: 1px solid rgb(150 170 220 / .3); background: rgb(150 170 220 / .13); color: #a9b9d8; }
+  .tag.modelo, .tag.maestro { border: 1px solid var(--ouro); background: rgb(249 200 14 / .1); color: var(--ouro); box-shadow: 0 0 8px rgb(249 200 14 / .25); }
+  .cartao:not([data-papel="maestro"], [data-papel="revisor"]) .tag.modelo { border-color: var(--ciano); background: rgb(5 217 232 / .1); color: var(--ciano); box-shadow: 0 0 8px rgb(5 217 232 / .25); }
+  .estado.ocupado { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--ouro); }
+  .rodape { border-top: 1px solid color-mix(in srgb, var(--neon) 26%, transparent); color: var(--ouro); font-family: var(--neon-fonte); }
+  .rodape .caixa { color: var(--neon); }
+  .modos { border: 1px solid color-mix(in srgb, var(--neon) 45%, transparent); background: rgb(6 8 22 / .8); }
+  .modos button.ativo { background: color-mix(in srgb, var(--neon) 24%, transparent); color: #fff; box-shadow: inset 0 0 0 1px var(--neon); }
+
+  /* ---------------------------------------------------------------- fios: trilha dupla, ciano por fora e rosa por dentro */
+  .fio .halo { stroke: var(--ciano); opacity: .9; stroke-width: 7; stroke-linecap: butt; }
+  .fio .linha { stroke: var(--rosa); stroke-width: 3; }
+  .fio .fluxo { stroke: #fff; stroke-width: 1.4; stroke-dasharray: 3 11; }
+  .fio.ativo { filter: drop-shadow(0 0 6px var(--ciano)); }
+  .fio.ativo .halo { opacity: 1; stroke-width: 9; }
+  .fio.ativo .linha { stroke-width: 4; }
+  .fio.ativo .fluxo { stroke: var(--ouro); stroke-width: 2; stroke-dasharray: 4 8; }
+
+  /* ---------------------------------------------------------------- avisos, menus e diálogos */
+  .aviso, .dlg, .ferramentas-menu, .menu-fio, .resultados { border: 1px solid rgb(5 217 232 / .45); box-shadow: 0 0 30px rgb(5 217 232 / .14), 0 24px 70px rgb(0 0 0 / .7); }
+  .hero h1 { font-family: var(--neon-fonte); }
+
+  /* modo leve: sem a faixa que varre e sem pulsar */
+  &[data-leve] .aurora::after { display: none; }
+  &[data-leve] .cartao::before, &[data-leve] .cartao.ocupado .cab-nome { animation: none; }
+}
+@keyframes neon-varre { from { translate: 0 -24vh; } to { translate: 0 104vh; } }
+@keyframes neon-pulso { 50% { opacity: .55; } }
+@keyframes neon-falha {
+  0%, 100% { translate: 0 0; text-shadow: 0 0 9px var(--neon); }
+  91% { translate: -2px 0; text-shadow: 2px 0 var(--rosa), -2px 0 var(--ciano); }
+  93% { translate: 2px 1px; text-shadow: -2px 0 var(--rosa), 2px 0 var(--ciano); }
+  95% { translate: -1px 0; text-shadow: 1px 0 var(--ouro), -1px 0 var(--ciano); }
+  97% { translate: 0 0; text-shadow: 0 0 9px var(--neon); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-tema="neon-city"] .aurora::after { display: none; }
+  :root[data-tema="neon-city"] .cartao::before, :root[data-tema="neon-city"] .cartao.ocupado .cab-nome { animation: none !important; }
+}
+/* <<< tema neon-city */
+
+/* >>> tema vice-80 */
+/* ================================================================== tema Vice 80
+   Pôr do sol dos anos 80: sol listrado que desce, grade em perspectiva correndo, palmeiras em silhueta e neon rosa e ciano.
+   Só CSS e SVG embutido, mais um ladrilho pequeno de estrelas. */
+:root[data-tema="vice-80"] {
+  --bg: #12041f; --superficie: 30 10 54; --superficie-alta: 44 16 72; --veu: 10 3 22;
+  --acento1: 255 113 206; --acento2: 1 205 254; --acento3: 255 204 0;
+  --texto: #fff3f8; --discreto: #c9a8d8; --apagado: #7d5f95; --codigo: #160726; --fundo-terminal: #12051f;
+  --raio: 6px; --rosa: #ff71ce; --ciano: #01cdfe; --palma: url("temas/vice-80/palma.svg");
+  --vice-fonte: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+
+  /* ---------------------------------------------------------------- céu, sol, chão e palmeiras */
+  .aurora {
+    background: url("temas/vice-80/estrelas.png") 0 0 / 420px 300px,
+      radial-gradient(ellipse 62vw 46vh at 50% 66vh, rgb(255 90 200 / .5), transparent 72%),
+      linear-gradient(180deg, #170532 0%, #2e0a5c 30%, #5a1486 52%, #9a2398 68%, #3a0a52 69%);
+  }
+  .grade { background-image: none; }
+  .aurora::before {
+    content: ""; position: absolute; left: 50%; top: 17vh; width: min(42vw, 78vh); aspect-ratio: 1; translate: -50% 0; border-radius: 50%;
+    background: linear-gradient(180deg, #ffa3da 0%, #ff66c4 42%, #d455e0 78%, #a44ae8 100%);
+    -webkit-mask: linear-gradient(180deg, #000 0 30%, transparent 30%), repeating-linear-gradient(180deg, #000 0 2.7vh, transparent 2.7vh 4.1vh); mask: linear-gradient(180deg, #000 0 30%, transparent 30%), repeating-linear-gradient(180deg, #000 0 2.7vh, transparent 2.7vh 4.1vh);
+    filter: drop-shadow(0 0 4vh rgb(255 102 196 / .5)); animation: vice-sol 5s linear infinite;
+  }
+  .aurora::after {
+    content: ""; position: absolute; left: -60%; right: -60%; top: 69vh; height: 120vh; transform-origin: 50% 0; transform: perspective(42vh) rotateX(63deg);
+    background:
+      linear-gradient(90deg, transparent calc(50% - 1.5px), rgb(1 205 254 / .95) calc(50% - 1.5px) calc(50% + 1.5px), transparent calc(50% + 1.5px)) 50% 0 / 6vw 100%,
+      linear-gradient(0deg, rgb(1 205 254 / .95) 3px, transparent 3px) 0 0 / 100% 7vh, linear-gradient(180deg, #2b0a55, #0c0426 60%);
+    border-top: 3px solid #ffb1e2; box-shadow: 0 -1vh 5vh 1vh rgb(255 113 206 / .75); animation: vice-chao 1.6s linear infinite;
+  }
+  .aurora i {
+    position: absolute; inset: auto; border-radius: 0; opacity: 1; filter: drop-shadow(0 0 1.5px rgb(220 90 255 / .7)); will-change: auto; transform: none; background: var(--palma) center bottom / contain no-repeat;
+    transform-origin: 44% 100%; animation: vice-vento 7s ease-in-out infinite alternate;
+  }
+  .aurora i:nth-child(1) { left: -5vw; bottom: 2vh; width: 56vh; height: 98vh; }
+  .aurora i:nth-child(2) { right: -5vw; bottom: 2vh; width: 56vh; height: 98vh; scale: -1 1; animation-delay: -3s; }
+  /* as palmeiras do fundo, perto do horizonte */
+  .aurora i:nth-child(3) {
+    left: 0; right: 0; bottom: 30vh; width: auto; height: 40vh; animation: none;
+    background: var(--palma) 12vw 100% / auto 86%, var(--palma) 23vw 100% / auto 58%, var(--palma) calc(100% - 13vw) 100% / auto 76%, var(--palma) calc(100% - 25vw) 100% / auto 52%; background-repeat: no-repeat;
+  }
+
+  /* ---------------------------------------------------------------- barras */
+  .topo { background: rgb(24 8 44 / .86); border: 1px solid rgb(255 113 206 / .4); box-shadow: 0 0 22px rgb(255 113 206 / .16); }
+  .marca-nome { background: none; -webkit-background-clip: border-box; background-clip: border-box; animation: none; color: #fff3f8; font-family: var(--vice-fonte); font-weight: 700; text-shadow: 0 0 10px rgb(255 113 206 / .7); }
+  .seg { border: 1px solid rgb(255 113 206 / .35); background: rgb(255 113 206 / .06); }
+  .seg-pilula { background: linear-gradient(120deg, #ff4fbe, #ff8ad8); box-shadow: 0 0 16px rgb(255 113 206 / .7); border: 0; }
+  .seg button { color: #9fe9ff; } .seg button.ativo { color: #fff; }
+  .busca input { background: rgb(20 7 38 / .8); border: 1px solid rgb(255 113 206 / .45); }
+  .busca input:focus { border-color: var(--rosa); box-shadow: 0 0 0 1px var(--rosa), 0 0 16px rgb(255 113 206 / .4); }
+  .btn, .btn-icone { background: rgb(26 9 48 / .88); border: 1px solid rgb(1 205 254 / .4); color: #fff3f8; }
+  .btn:hover, .btn-icone:hover { border-color: var(--ciano); box-shadow: 0 0 14px rgb(1 205 254 / .4); }
+  .btn-brilho { background: linear-gradient(120deg, #ff4fbe, #ff8ad8); color: #fff; border: 1px solid #ffc0ea; box-shadow: 0 0 20px rgb(255 113 206 / .7); }
+  .hud-dica { color: #ff9bdc; text-shadow: 0 0 6px rgb(18 4 31 / .9); }
+  .hud-zoom { background: rgb(24 8 44 / .9); border: 1px solid rgb(1 205 254 / .45); box-shadow: 0 0 20px rgb(1 205 254 / .15); }
+  .hud-pct { color: var(--ciano); font-family: var(--vice-fonte); }
+  .btn-quadro, .btn-cenas, .btn-uso, .btn-ferramentas { background: rgb(26 9 48 / .92); color: #fff3f8; }
+  .btn-quadro { border: 1px solid var(--ciano); box-shadow: 0 0 10px rgb(1 205 254 / .3); }
+  .btn-cenas, .btn-uso, .btn-ferramentas { border: 1px solid rgb(255 113 206 / .8); box-shadow: 0 0 10px rgb(255 113 206 / .25); }
+
+  /* ---------------------------------------------------------------- cartões */
+  .cartao { --neon: var(--ciano); box-shadow: 0 0 20px -2px color-mix(in srgb, var(--neon) 60%, transparent), 0 24px 60px rgb(8 2 20 / .7); }
+  .cartao[data-papel="maestro"], .cartao[data-papel="revisor"] { --neon: var(--rosa); }
+  .cartao-fundo {
+    border: 3px solid var(--neon); border-radius: 6px; background: linear-gradient(180deg, rgb(46 17 76 / .95), rgb(30 10 54 / .96));
+    box-shadow: inset 0 0 26px color-mix(in srgb, var(--neon) 12%, transparent), 0 0 3px var(--neon);
+  }
+  .cartao.ocupado { box-shadow: 0 0 36px 0 color-mix(in srgb, var(--neon) 75%, transparent), 0 24px 60px rgb(8 2 20 / .7); }
+  .cartao.atencao { --neon: #ffcc00; }
+  .cartao.selecionado { box-shadow: 0 0 0 2px #fff, 0 0 30px 2px var(--neon), 0 24px 60px rgb(8 2 20 / .7); }
+  .anel i { background: conic-gradient(transparent 0deg, transparent 190deg, var(--rosa) 250deg, #fff 300deg, var(--ciano) 340deg, transparent 360deg); }
+  .cab { border-bottom: 1px solid color-mix(in srgb, var(--neon) 30%, transparent); }
+  .cab-nome { font-family: var(--vice-fonte); font-weight: 700; color: #fff; text-shadow: 0 0 9px color-mix(in srgb, var(--neon) 80%, transparent); }
+  .orbe { background: var(--neon); box-shadow: 0 0 9px var(--neon); }
+  .tag { border-radius: 999px; border: 1px solid var(--ciano); background: rgb(1 205 254 / .12); color: #8fe9ff; }
+  .tag.modelo { border-color: rgb(255 255 255 / .7); background: rgb(255 255 255 / .08); color: #fff; }
+  .tag.maestro { border-color: #ffcc00; background: rgb(255 204 0 / .1); color: #ffcc00; }
+  .estado.ocupado { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: #ffcc00; }
+  .rodape { border-top: 1px solid color-mix(in srgb, var(--neon) 26%, transparent); color: var(--neon); font-family: var(--vice-fonte); }
+  .modos { border: 1px solid color-mix(in srgb, var(--neon) 45%, transparent); background: rgb(18 6 34 / .8); }
+  .modos button.ativo { background: color-mix(in srgb, var(--neon) 26%, transparent); color: #fff; box-shadow: inset 0 0 0 1px var(--neon); }
+
+
+  .cab { height: 58px; gap: 8px; }
+  .cab-nome { font-size: 21px; max-width: 250px; flex: none; }
+  .cab .tag { font-size: 13.5px; padding: 3px 10px; flex: 0 1 auto; min-width: 5ch; overflow: hidden; text-overflow: ellipsis; }
+  .cab .tag.modelo { flex-shrink: 100000; }
+  .cab .modos, .cab .cab-btn { flex: none; }
+
+  .cab .chip-uso, .cab .estado { display: none; }
+  .cab .modos { margin-left: auto; }
+  .rodape .estado { display: flex; flex: none; margin-left: 0; font-size: inherit; }
+  .rodape .estado:empty { display: none; }
+  .rodape .acao { flex: 0 1 auto; min-width: 0; }
+  .rodape .chip-uso:not([hidden]) { display: inline-flex; flex: none; margin-left: auto; }
+  .rodape .chip-uso:not([hidden]) + .caixa { margin-left: 0; }
+  .conversa { font-size: 15.5px; }
+  .conv-vazio { font-size: 14.5px; }
+  .rodape { height: 32px; font-size: 13.5px; }
+  /* ---------------------------------------------------------------- fios: rosa por fora, ciano por dentro, tracejado branco */
+  .fio .halo { stroke: var(--rosa); opacity: .95; stroke-width: 11; }
+  .fio .linha { stroke: var(--ciano); stroke-width: 5; }
+  .fio .fluxo { stroke: #fff; stroke-width: 2.6; stroke-dasharray: 9 11; }
+  .fio.ativo { filter: drop-shadow(0 0 6px var(--rosa)); }
+  .fio.ativo .halo { opacity: 1; stroke-width: 13; }
+  .aviso, .dlg, .ferramentas-menu, .menu-fio, .resultados { border: 1px solid rgb(255 113 206 / .45); box-shadow: 0 0 30px rgb(255 113 206 / .16), 0 24px 70px rgb(8 2 20 / .75); }
+  .hero h1 { font-family: var(--vice-fonte); }
+
+  &[data-leve] .aurora { display: block; }
+  &[data-leve] .aurora::before, &[data-leve] .aurora::after, &[data-leve] .aurora i { animation: none; }
+}
+@keyframes vice-sol { to { -webkit-mask-position: 0 0, 0 4.1vh; mask-position: 0 0, 0 4.1vh; } }
+@keyframes vice-chao { to { background-position: 50% 0, 0 7vh, 0 0; } }
+@keyframes vice-vento { from { rotate: -1.2deg; } to { rotate: 1.4deg; } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-tema="vice-80"] .aurora::before, :root[data-tema="vice-80"] .aurora::after, :root[data-tema="vice-80"] .aurora i { animation: none !important; }
+}
+
+/* ---- imagens do Nathan (assets-todos/vice-80), como vieram: céu, chão em grade, sol, palmeiras, cartão e corda dos fios.
+   A corda de grade neon é o fio entre os cartões; o fio neon fino é o das automações. */
+:root[data-tema="vice-80"] {
+  --fio-imagem: url("temas/vice-80/corda.webp"); --fio-imagem-periodo: 27.60; --fio-imagem-altura: 36; --fio-imagem-fatias: 2;
+  --fio-auto-imagem: url("temas/vice-80/fio.webp"); --fio-auto-imagem-periodo: 22.81; --fio-auto-imagem-altura: 16; --fio-auto-imagem-fatias: 2;
+  .aurora { background: #12041f url("temas/vice-80/ceu.webp") center / cover no-repeat; }
+  .aurora::before { top: 12vh; width: min(44vw, 82vh); aspect-ratio: 835 / 792; border-radius: 0; background: url("temas/vice-80/sol.webp") center / contain no-repeat; -webkit-mask: none; mask: none; filter: none; animation: none; }
+  .aurora::after { left: 0; right: 0; top: 63vh; bottom: 0; height: auto; transform: none; border: 0; box-shadow: none; animation: none; background: url("temas/vice-80/chao.webp") center top / 100% auto no-repeat, #0c0426; -webkit-mask: linear-gradient(transparent, #000 40px); mask: linear-gradient(transparent, #000 40px); }
+  .aurora i { background: url("temas/vice-80/palmeira-silhueta.webp") center bottom / contain no-repeat; }
+  .aurora i:nth-child(3) { bottom: 35vh; filter: none; background: url("temas/vice-80/palmeira.webp") 15vw 100% / auto 96% no-repeat, url("temas/vice-80/palmeira.webp") calc(100% - 16vw) 100% / auto 80% no-repeat; }
+  .cartao, .cartao.ocupado { box-shadow: none; }
+  .cartao.selecionado { box-shadow: 0 0 0 2px #fff; border-radius: 18px; }
+  .cartao-fundo { border: 0 solid transparent; border-radius: 0; background: none; box-shadow: none; border-image: url("temas/vice-80/cartao.webp") 122 136 122 128 fill / 88.8px 99.0px 88.8px 93.1px / 45.8px 58.2px 45.8px 50.2px stretch; }
+  .cartao.ocupado .cartao-fundo { filter: brightness(1.25) saturate(1.15); }
+  .cartao.atencao .cartao-fundo { filter: hue-rotate(60deg) brightness(1.2); }
+  .cab { border-bottom-color: rgb(255 255 255 / .1); padding-left: 16px; padding-right: 12px; }
+  .rodape { border-top-color: rgb(255 255 255 / .1); padding-left: 16px; }
+
+  .fio, .fio.ativo, .fio.revisao, .fio:hover { filter: none; }
+  .fio .linha, .fio.ativo .linha, .fio:hover .linha, .fio.revisao .linha { stroke: transparent; stroke-dasharray: none; animation: none; filter: none; }
+  .fio .fluxo, .fio.ativo .fluxo, .fio.revisao .fluxo, .fio.nascendo .fluxo, .fio:hover .fluxo { display: none; }
+  .fio .halo, .fio:hover .halo, .fio.revisao .halo { stroke: #ff71ce; opacity: 0.12; stroke-width: 50px; filter: blur(7px); }
+  .fio.ativo .halo { stroke: #ff71ce; opacity: 0.29; stroke-width: 58px; filter: blur(7px); }
+  .fio .alvo { stroke-width: 38px; }
+  /* a corda é pintada num quadro só (js/cordas.js): aqui vai só o quanto ela corre, em px por segundo (parada e em uso).
+     No modo leve e com "reduzir movimento" ela não corre. Em uso ou sob o mouse ela clareia (--fio-brilho, padrão 1.18). */
+  --fio-vel: 14; --fio-vel-ativo: 70;
+  &[data-leve] .fio .halo, &[data-leve] .fio .linha { filter: none; }
+}
+/* <<< tema vice-80 */
+
+/* >>> tema espaco */
+/* ================================================================== tema Espaço
+   Céu estrelado com nebulosas, moldura de nave nos cantos, cartões com neon da cor do papel,
+   astronautas desenhados à parte e fios como cabos com anéis. */
+:root[data-tema="espaco"] {
+  --bg: #050510; --superficie: 22 24 34; --superficie-alta: 34 37 50; --veu: 3 4 12;
+  --acento1: 255 59 59; --acento2: 56 254 220; --acento3: 255 225 74;
+  --texto: #eef2ff; --discreto: #a9b4d0; --apagado: #66708c; --codigo: #0b0d18; --fundo-terminal: #080a14;
+  --raio: 8px; --verde-agua: #2fd6c4;
+
+  .aurora {
+    background: url("temas/espaco/estrelas1.png") 0 0 / 512px 512px,
+      radial-gradient(ellipse 46vw 34vh at 8% 30%, rgb(18 84 120 / .6), transparent 70%),
+      radial-gradient(ellipse 40vw 30vh at 94% 44%, rgb(14 110 110 / .55), transparent 70%),
+      radial-gradient(ellipse 50vw 30vh at 30% 96%, rgb(16 90 100 / .5), transparent 70%),
+      radial-gradient(ellipse 36vw 26vh at 70% 4%, rgb(40 40 110 / .35), transparent 70%), #04040d;
+    animation: esp-deriva 240s linear infinite;
+  }
+  .grade { background-image: none; }
+  .aurora::before { content: ""; position: absolute; inset: 0; background: url("temas/espaco/estrelas2.png") 120px 60px / 512px 512px; animation: esp-pisca 3.6s ease-in-out infinite alternate; }
+  /* moldura da nave: o mesmo canto nos quatro lados */
+  .aurora::after { content: ""; position: absolute; inset: 0; background: url("temas/espaco/canto.svg") left 0 top 14px / 420px 70px no-repeat; opacity: .9; }
+  .aurora i { position: absolute; inset: auto; border-radius: 0; opacity: .9; filter: none; will-change: auto; transform: none; animation: none; background: url("temas/espaco/canto.svg") 0 0 / 420px 70px no-repeat; width: 420px; height: 70px; }
+  .aurora i:nth-child(1) { right: 0; top: 14px; left: auto; scale: -1 1; }
+  .aurora i:nth-child(2) { left: 0; bottom: 6px; top: auto; right: auto; scale: 1 -1; }
+  .aurora i:nth-child(3) { right: 0; bottom: 6px; left: auto; top: auto; scale: -1 -1; }
+
+  .topo { background: rgb(10 14 24 / .9); border: 1px solid rgb(47 214 196 / .45); box-shadow: 0 0 18px rgb(47 214 196 / .12); }
+  .marca-nome { background: none; -webkit-background-clip: border-box; background-clip: border-box; animation: none; color: #7ff3e4; font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; }
+  .seg { border: 1px solid rgb(47 214 196 / .45); background: transparent; }
+  .seg-pilula { background: linear-gradient(180deg, #35e0cc, #18b3a2); box-shadow: 0 0 14px rgb(47 214 196 / .55); border: 0; }
+  .seg button { color: #b9c6e0; } .seg button.ativo { color: #fff; }
+  .busca input { background: rgb(6 9 18 / .85); border: 1px solid rgb(47 214 196 / .45); }
+  .busca input:focus { border-color: #38fedc; box-shadow: 0 0 0 1px #38fedc; }
+  .btn, .btn-icone { background: rgb(12 17 28 / .92); border: 1px solid rgb(47 214 196 / .45); color: #eef2ff; }
+  .btn:hover, .btn-icone:hover { border-color: #38fedc; }
+  .btn-brilho { background: linear-gradient(180deg, #f23a3a, #c51111); color: #fff; border: 1px solid #ff7a7a; box-shadow: 0 0 16px rgb(197 17 17 / .6); }
+  .hud-dica { color: #7ff3e4; text-shadow: 0 0 6px rgb(0 0 0 / .8); }
+  .hud-zoom { background: rgb(10 14 24 / .9); border: 1px solid rgb(47 214 196 / .45); }
+  .hud-pct { color: #38fedc; }
+  .btn-quadro, .btn-cenas, .btn-uso, .btn-ferramentas { background: rgb(12 17 28 / .92); color: #eef2ff; border: 1px solid rgb(47 214 196 / .45); }
+  .aviso, .dlg, .ferramentas-menu, .menu-fio, .resultados { border: 1px solid rgb(47 214 196 / .45); }
+
+  .btn-cenas { border-color: #ff5a5a; box-shadow: inset 0 0 12px rgb(255 59 59 / .18); }
+  .btn-uso { border-color: #ffe14a; box-shadow: inset 0 0 12px rgb(255 225 74 / .16); }
+  .btn-quadro { border-color: #38fedc; box-shadow: inset 0 0 12px rgb(56 254 220 / .16); }
+
+  /* ---------------------------------------------------------------- cartões */
+  .cartao { --neon: #ff3b3b; --astro: url("temas/espaco/astro-vermelho.svg"); box-shadow: 0 0 22px -2px color-mix(in srgb, var(--neon) 55%, transparent), 0 22px 60px rgb(0 0 0 / .7); }
+  .cartao[data-papel="maestro"] { --neon: #ffe14a; --astro: url("temas/espaco/astro-amarelo.svg"); }
+  .cartao[data-papel="revisor"] { --neon: #29e6e6; --astro: url("temas/espaco/astro-ciano.svg"); }
+  .cartao[data-papel="redator"] { --neon: #7dea4e; --astro: url("temas/espaco/astro-verde.svg"); }
+  .cartao[data-papel="bibliotecario"] { --neon: #b08cff; --astro: url("temas/espaco/astro-roxo.svg"); }
+  .cartao:where(:has(.tag.agente)) { --neon: #ff9d3b; --astro: url("temas/espaco/astro-laranja.svg"); }
+  .cartao-fundo { border: 3px solid var(--neon); border-radius: 5px; background: linear-gradient(180deg, rgb(30 32 40 / .96), rgb(22 23 30 / .97)); box-shadow: inset 0 0 22px color-mix(in srgb, var(--neon) 9%, transparent), 0 0 4px var(--neon); }
+  /* losangos nos quatro cantos */
+  .cartao::after {
+    content: ""; position: absolute; inset: -4px; z-index: 2; pointer-events: none;
+    background: linear-gradient(var(--neon) 0 0) 0 0 / 10px 10px, linear-gradient(var(--neon) 0 0) 100% 0 / 10px 10px, linear-gradient(var(--neon) 0 0) 0 100% / 10px 10px, linear-gradient(var(--neon) 0 0) 100% 100% / 10px 10px; background-repeat: no-repeat;
+    filter: drop-shadow(0 0 4px var(--neon));
+  }
+  /* o astronauta do papel, sentado no canto do cartão */
+  .cartao::before { content: ""; position: absolute; left: -46px; top: -64px; width: 110px; height: 132px; z-index: 4; pointer-events: none; background: var(--astro) center / contain no-repeat; filter: drop-shadow(0 4px 6px rgb(0 0 0 / .6)); animation: esp-flutua 4.5s ease-in-out infinite alternate; }
+  .cartao.ocupado::before { animation: esp-trabalha .9s ease-in-out infinite alternate; }
+  .cartao.encerrada::before { filter: grayscale(1) brightness(.6); animation: none; rotate: 14deg; }
+  .cartao.ocupado { box-shadow: 0 0 38px 0 color-mix(in srgb, var(--neon) 75%, transparent), 0 22px 60px rgb(0 0 0 / .7); }
+  .cartao.atencao { --neon: #ffb020; }
+  .cartao.selecionado { box-shadow: 0 0 0 2px #fff, 0 0 30px 2px var(--neon), 0 22px 60px rgb(0 0 0 / .7); }
+  .anel i { background: conic-gradient(transparent 0deg, transparent 200deg, var(--neon) 280deg, #fff 330deg, transparent 360deg); }
+  .cab { border-bottom: 1px solid color-mix(in srgb, var(--neon) 45%, transparent); padding-left: 50px; }
+  .orbe { display: none; }
+  .cab-nome { font-weight: 800; color: var(--neon); text-shadow: 0 0 10px color-mix(in srgb, var(--neon) 55%, transparent); }
+  .tag { border-radius: 999px; border: 1px solid color-mix(in srgb, var(--neon) 60%, transparent); background: color-mix(in srgb, var(--neon) 16%, transparent); color: color-mix(in srgb, var(--neon) 70%, #fff); }
+  .tag.modelo, .tag.agente { border-color: rgb(255 255 255 / .45); background: rgb(255 255 255 / .12); color: #e8ecf8; }
+  .tag.maestro { border-color: #ffe14a; background: rgb(255 225 74 / .16); color: #ffe14a; }
+  .estado.ocupado { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: #ffe14a; }
+  .rodape { border-top: 1px solid color-mix(in srgb, var(--neon) 40%, transparent); }
+  .modos { border: 1px solid color-mix(in srgb, var(--neon) 45%, transparent); background: rgb(8 10 18 / .8); }
+  .modos button.ativo { background: color-mix(in srgb, var(--neon) 24%, transparent); color: #fff; box-shadow: inset 0 0 0 1px var(--neon); }
+
+
+  .cab { height: 60px; gap: 8px; }
+  .cab-nome { font-size: 23px; max-width: 250px; flex: none; }
+  .cab .tag { font-size: 13.5px; padding: 3px 10px; flex: 0 1 auto; min-width: 5ch; overflow: hidden; text-overflow: ellipsis; }
+  .cab .tag.modelo { flex-shrink: 100000; }
+  .cab .modos, .cab .cab-btn { flex: none; }
+
+  .cab .chip-uso, .cab .estado { display: none; }
+  .cab .modos { margin-left: auto; }
+  .rodape .estado { display: flex; flex: none; margin-left: 0; font-size: inherit; }
+  .rodape .estado:empty { display: none; }
+  .rodape .acao { flex: 0 1 auto; min-width: 0; }
+  .rodape .chip-uso:not([hidden]) { display: inline-flex; flex: none; margin-left: auto; }
+  .rodape .chip-uso:not([hidden]) + .caixa { margin-left: 0; }
+  .conversa { font-size: 15.5px; }
+  .conv-vazio { font-size: 14.5px; }
+  .rodape { height: 32px; font-size: 13.5px; }
+  .cab { padding-left: 76px; }
+  /* ---------------------------------------------------------------- fios: cabos com anéis, em feixe de três */
+  .fio { filter: drop-shadow(5px 13px 0 #7b5cf0) drop-shadow(-5px -13px 0 #93a0b0) drop-shadow(10px 26px 0 #1fa99b) drop-shadow(0 2px 3px rgb(0 0 0 / .6)); }
+  .fio .halo { stroke: #06171a; opacity: 1; stroke-width: 13; }
+  .fio .linha { stroke: #2fd6c4; stroke-width: 9; }
+  .fio .fluxo { stroke: #06171a; stroke-width: 9.6; stroke-linecap: butt; stroke-dasharray: 2.5 11; opacity: .9; animation-duration: 3s; }
+  .fio.ativo .halo { opacity: 1; stroke-width: 13; }
+  .fio.ativo .linha { stroke: #6ffff0; }
+  .fio.ativo .fluxo { stroke: #06171a; stroke-width: 9.6; stroke-dasharray: 2.5 11; animation-duration: .7s; }
+  .fio:hover .linha { stroke-width: 9; }
+  .aviso, .dlg, .ferramentas-menu, .menu-fio, .resultados { box-shadow: 0 0 26px rgb(47 214 196 / .14), 0 24px 70px rgb(0 0 0 / .75); }
+
+  &[data-leve] .aurora { display: block; animation: none; }
+  &[data-leve] .aurora::before, &[data-leve] .cartao::before { animation: none; }
+}
+@keyframes esp-deriva { to { background-position: -512px 256px, 0 0, 0 0, 0 0, 0 0, 0 0; } }
+@keyframes esp-pisca { from { opacity: .25; } to { opacity: 1; } }
+@keyframes esp-flutua { from { translate: 0 0; rotate: -3deg; } to { translate: 0 -5px; rotate: 3deg; } }
+@keyframes esp-trabalha { from { translate: 0 0; } to { translate: 0 -7px; } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-tema="espaco"] .aurora, :root[data-tema="espaco"] .aurora::before, :root[data-tema="espaco"] .cartao::before { animation: none !important; }
+}
+
+/* ---- imagens do Nathan (assets-todos/espaco), como vieram: fundo, planeta, nave, tripulantes, cartão e cabo colorido.
+   A imagem do cartão é uma só (borda ciano); a cor de cada papel (amarelo, vermelho, ciano, como no modelo) é dada girando o
+   matiz dela por CSS, sem mexer na imagem. */
+:root[data-tema="espaco"] {
+  --fio-imagem: url("temas/espaco/corda.webp"); --fio-imagem-periodo: 154.60; --fio-imagem-altura: 40; --fio-imagem-fatias: 12;
+  .aurora { background: #050510 url("temas/espaco/fundo.webp") center / cover no-repeat; animation: none; }
+  .aurora::before { display: none; }
+  .aurora::after { inset: auto; right: 2vw; top: 11vh; width: 27vw; aspect-ratio: 957 / 583; opacity: 1; background: url("temas/espaco/planeta.webp") center / contain no-repeat; }
+  .aurora i { width: auto; height: auto; scale: none; opacity: 1; }
+  .aurora i:nth-child(1) { left: 1.5vw; right: auto; top: auto; bottom: 8vh; width: 19vw; aspect-ratio: 679 / 586; background: url("temas/espaco/nave.webp") center / contain no-repeat; animation: esp-flutua 9s ease-in-out infinite alternate; }
+  .aurora i:nth-child(2) { right: 4vw; left: auto; top: auto; bottom: 9vh; width: 8.5vw; aspect-ratio: 471 / 578; background: url("temas/espaco/impostor.webp") center / contain no-repeat; animation: esp-flutua 6s ease-in-out -2s infinite alternate; }
+  .aurora i:nth-child(3) { display: none; }
+  .cartao, .cartao[data-papel="redator"], .cartao[data-papel="bibliotecario"], .cartao:where(:has(.tag.agente)) { --astro: url("temas/espaco/vermelho.webp"); --matiz: 180deg; }
+  .cartao[data-papel="maestro"] { --astro: url("temas/espaco/amarelo.webp"); --matiz: -125deg; }
+  .cartao[data-papel="revisor"] { --astro: url("temas/espaco/ciano.webp"); --matiz: 0deg; }
+  .cartao, .cartao.ocupado { box-shadow: none; }
+  .cartao.selecionado { box-shadow: 0 0 0 2px #fff; border-radius: 26px; }
+  .cartao-fundo { border: 0 solid transparent; border-radius: 0; background: none; box-shadow: none; border-image: url("temas/espaco/cartao.webp") 112 114 116 114 fill / 47.7px 48.5px 49.4px 48.5px / 14.5px 14.9px 16.2px 15.3px stretch; filter: hue-rotate(var(--matiz)); }
+  .cartao.ocupado .cartao-fundo { filter: hue-rotate(var(--matiz)) brightness(1.3); }
+  .cartao.atencao .cartao-fundo { filter: hue-rotate(-140deg) brightness(1.2); }
+  .cartao::after { display: none; }
+  /* o tripulante do papel no canto de cima do cartão, como no modelo */
+  .cartao::before { left: -20px; top: -42px; width: 86px; height: 112px; filter: drop-shadow(0 4px 6px rgb(0 0 0 / .6)); }
+  .cab { border-bottom-color: color-mix(in srgb, var(--neon) 30%, transparent); padding-right: 14px; }
+  .rodape { border-top-color: color-mix(in srgb, var(--neon) 26%, transparent); padding-left: 18px; }
+
+  .fio, .fio.ativo, .fio.revisao, .fio:hover { filter: none; }
+  .fio .linha, .fio.ativo .linha, .fio:hover .linha, .fio.revisao .linha { stroke: transparent; stroke-dasharray: none; animation: none; filter: none; }
+  .fio .fluxo, .fio.ativo .fluxo, .fio.revisao .fluxo, .fio.nascendo .fluxo, .fio:hover .fluxo { display: none; }
+  .fio .halo, .fio:hover .halo, .fio.revisao .halo { stroke: #38fedc; opacity: 0.1; stroke-width: 52px; filter: blur(7px); }
+  .fio.ativo .halo { stroke: #38fedc; opacity: 0.24; stroke-width: 60px; filter: blur(7px); }
+  .fio .alvo { stroke-width: 40px; }
+  /* a corda é pintada num quadro só (js/cordas.js): aqui vai só o quanto ela corre, em px por segundo (parada e em uso).
+     No modo leve e com "reduzir movimento" ela não corre. Em uso ou sob o mouse ela clareia (--fio-brilho, padrão 1.18). */
+  --fio-vel: 14; --fio-vel-ativo: 70;
+  &[data-leve] .fio .halo, &[data-leve] .fio .linha { filter: none; }
+}
+/* <<< tema espaco */
+
+/* >>> tema arcano */
+/* ================================================================== tema Cristal Arcano
+   Azul profundo com um círculo de runas girando devagar, colmeia de hexágonos, engrenagens e cristais;
+   cartões com moldura dourada e fios como tubos de energia com anéis de ouro. */
+:root[data-tema="arcano"] {
+  --bg: #010a13; --superficie: 8 22 42; --superficie-alta: 14 34 60; --veu: 1 6 14;
+  --acento1: 200 170 110; --acento2: 10 200 185; --acento3: 120 90 40;
+  --texto: #f0e6d2; --discreto: #a9b4c4; --apagado: #5f7088; --codigo: #04101f; --fundo-terminal: #030c18;
+  --raio: 6px; --ouro: #c8aa6e; --agua: #0ac8b9; --arc-serifa: "Palatino Linotype", "Book Antiqua", Georgia, serif;
+
+  .aurora {
+    background: radial-gradient(ellipse 60vw 60vh at 48% 50%, rgb(14 70 130 / .55), transparent 70%),
+      radial-gradient(ellipse 40vw 34vh at 90% 86%, rgb(10 110 140 / .4), transparent 70%),
+      radial-gradient(ellipse 36vw 30vh at 6% 20%, rgb(12 50 110 / .45), transparent 70%), linear-gradient(160deg, #04142b, #020a17 60%, #031226);
+  }
+  .grade { background-image: none; }
+  .aurora::before { content: ""; position: absolute; left: 48%; top: 50%; width: 124vh; aspect-ratio: 1; translate: -50% -50%; background: url("temas/arcano/circulo.svg") center / contain no-repeat; opacity: .8; filter: drop-shadow(0 0 6px rgb(60 150 255 / .6)); animation: arc-gira 220s linear infinite; }
+  .aurora::after {
+    content: ""; position: absolute; inset: 0; background: url("temas/arcano/colmeia.svg") calc(48% + 0px) 50% / 228px auto; opacity: .55;
+    -webkit-mask: radial-gradient(ellipse 34vw 46vh at 48% 50%, #000 40%, transparent 100%); mask: radial-gradient(ellipse 34vw 46vh at 48% 50%, #000 40%, transparent 100%); animation: arc-pulsa 6s ease-in-out infinite alternate;
+  }
+  .aurora i { position: absolute; inset: auto; border-radius: 0; opacity: .42; filter: none; will-change: auto; transform: none; background: url("temas/arcano/engrenagem.svg") center / contain no-repeat; }
+  .aurora i:nth-child(1) { right: -9vh; top: -6vh; width: 46vh; height: 46vh; animation: arc-gira 90s linear infinite; }
+  .aurora i:nth-child(2) { left: 6vw; bottom: -16vh; width: 52vh; height: 52vh; animation: arc-gira 120s linear infinite reverse; }
+  .aurora i:nth-child(3) {
+    inset: 0; width: auto; height: auto; opacity: 1; animation: arc-brasa 26s linear infinite;
+    background: url("temas/arcano/brasas.png") 0 0 / 320px 400px, url("temas/arcano/cristal.svg") right 9vw bottom 5vh / auto 22vh no-repeat, url("temas/arcano/cristal.svg") left 7vw bottom 4vh / auto 11vh no-repeat, url("temas/arcano/engrenagem.svg") right 12vw top 44vh / 17vh no-repeat;
+    -webkit-mask: linear-gradient(180deg, transparent 0, #000 46%); mask: linear-gradient(180deg, transparent 0, #000 46%);
+  }
+
+  .topo { background: linear-gradient(180deg, rgb(10 24 44 / .94), rgb(4 12 26 / .94)); border: 1px solid rgb(200 170 110 / .6); box-shadow: inset 0 0 0 1px rgb(4 10 20 / .9), 0 0 18px rgb(200 170 110 / .1); }
+  .marca-nome { background: none; -webkit-background-clip: border-box; background-clip: border-box; animation: none; color: #e9cf8f; font-family: var(--arc-serifa); }
+  .seg { border: 1px solid rgb(200 170 110 / .6); background: rgb(200 170 110 / .08); }
+  .seg-pilula { background: linear-gradient(180deg, #a8b25a, #6f8a3c); box-shadow: 0 0 14px rgb(190 200 90 / .55), inset 0 0 0 1px #d8d890; border: 0; }
+  .seg button { color: #d9cfb8; } .seg button.ativo { color: #fff; }
+  .busca input { background: rgb(3 10 22 / .85); border: 1px solid rgb(200 170 110 / .6); }
+  .busca input:focus { border-color: #0ac8b9; box-shadow: 0 0 0 1px #0ac8b9; }
+  .btn, .btn-icone { background: linear-gradient(180deg, rgb(16 32 56 / .95), rgb(6 16 32 / .95)); border: 1px solid rgb(200 170 110 / .6); color: #f0e6d2; }
+  .btn:hover, .btn-icone:hover { border-color: #0ac8b9; }
+  .btn-brilho { background: linear-gradient(180deg, #f6dc7a, #c89a2e); color: #2a1c04; border: 1px solid #fff0b0; box-shadow: 0 0 20px rgb(240 200 80 / .7); }
+  .hud-dica { color: #e9dcc0; text-shadow: 0 0 6px rgb(0 0 0 / .8); }
+  .hud-zoom { background: linear-gradient(180deg, rgb(10 24 44 / .94), rgb(4 12 26 / .94)); border: 1px solid rgb(200 170 110 / .6); }
+  .hud-pct { color: #0ac8b9; }
+  .btn-quadro, .btn-cenas, .btn-uso, .btn-ferramentas { background: linear-gradient(180deg, rgb(16 32 56 / .95), rgb(6 16 32 / .95)); color: #f0e6d2; border: 1px solid rgb(200 170 110 / .6); }
+  .aviso, .dlg, .ferramentas-menu, .menu-fio, .resultados { border: 1px solid rgb(200 170 110 / .6); }
+
+  .marca-nome { font-weight: 700; letter-spacing: .02em; text-shadow: 0 0 10px rgb(200 170 110 / .5); }
+  .btn-quadro { border-color: #0ac8b9; box-shadow: inset 0 0 12px rgb(10 200 185 / .3); }
+
+  /* ---------------------------------------------------------------- cartões */
+  .cartao { box-shadow: 0 0 18px -4px rgb(200 170 110 / .5), 0 24px 60px rgb(0 4 12 / .75); }
+  .cartao-fundo {
+    border: 3px solid var(--ouro); border-radius: 4px; box-shadow: inset 0 0 0 3px #050d1a, inset 0 0 0 4.5px rgb(200 170 110 / .6), inset 0 0 40px rgb(10 200 185 / .08);
+    background: url("temas/arcano/colmeia-p.svg") 0 0 / 120px auto, linear-gradient(180deg, rgb(8 26 48 / .97), rgb(4 14 30 / .98));
+  }
+  .cartao::after {
+    content: ""; position: absolute; inset: -9px; z-index: 2; pointer-events: none; background-repeat: no-repeat; background-size: 64px 64px;
+    background-image: url("temas/arcano/canto0.svg"), url("temas/arcano/canto1.svg"), url("temas/arcano/canto2.svg"), url("temas/arcano/canto3.svg"); background-position: 0 0, 100% 0, 0 100%, 100% 100%;
+    filter: drop-shadow(0 1px 2px rgb(0 0 0 / .7));
+  }
+  .cartao.ocupado { box-shadow: 0 0 34px 0 rgb(10 200 185 / .55), 0 24px 60px rgb(0 4 12 / .75); }
+  .cartao.ocupado .cartao-fundo { border-color: #f0d890; }
+  .cartao.atencao .cartao-fundo { border-color: #ff9d3b; }
+  .cartao.selecionado { box-shadow: 0 0 0 2px #f6e6b0, 0 0 30px 2px rgb(200 170 110 / .7), 0 24px 60px rgb(0 4 12 / .75); }
+  .anel i { background: conic-gradient(transparent 0deg, transparent 200deg, #0ac8b9 280deg, #f6e6b0 330deg, transparent 360deg); }
+  .cab { border-bottom: 1px solid rgb(200 170 110 / .6); background: linear-gradient(90deg, rgb(12 150 156 / .75), rgb(10 90 120 / .5) 60%, rgb(8 50 80 / .3)); border-radius: 3px 3px 0 0; }
+  .orbe { width: 22px; height: 24px; flex: none; border-radius: 0; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: linear-gradient(160deg, #b8fff6, #0ac8b9 55%, #067a8c); box-shadow: none; }
+  .cab-nome { font-weight: 800; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .8); }
+  .tag { border-radius: 999px; border: 1px solid rgb(160 176 200 / .5); background: rgb(120 140 170 / .25); color: #cfd8e6; }
+  .tag.modelo, .tag.agente { border-color: #0ac8b9; background: rgb(10 200 185 / .2); color: #9ffff2; }
+  .tag.maestro { border-color: var(--ouro); background: rgb(200 170 110 / .18); color: #f0d890; }
+  .estado.ocupado { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: #f0d890; }
+  .rodape { border-top: 1px solid rgb(200 170 110 / .4); }
+  .modos { border: 1px solid rgb(200 170 110 / .5); background: rgb(3 10 22 / .8); }
+  .modos button.ativo { background: rgb(10 200 185 / .22); color: #fff; box-shadow: inset 0 0 0 1px #0ac8b9; }
+
+
+  .cab { height: 58px; gap: 8px; }
+  .cab-nome { font-size: 21px; max-width: 250px; flex: none; }
+  .cab .tag { font-size: 13.5px; padding: 3px 10px; flex: 0 1 auto; min-width: 5ch; overflow: hidden; text-overflow: ellipsis; }
+  .cab .tag.modelo { flex-shrink: 100000; }
+  .cab .modos, .cab .cab-btn { flex: none; }
+
+  .cab .chip-uso, .cab .estado { display: none; }
+  .cab .modos { margin-left: auto; }
+  .rodape .estado { display: flex; flex: none; margin-left: 0; font-size: inherit; }
+  .rodape .estado:empty { display: none; }
+  .rodape .acao { flex: 0 1 auto; min-width: 0; }
+  .rodape .chip-uso:not([hidden]) { display: inline-flex; flex: none; margin-left: auto; }
+  .rodape .chip-uso:not([hidden]) + .caixa { margin-left: 0; }
+  .conversa { font-size: 15.5px; }
+  .conv-vazio { font-size: 14.5px; }
+  .rodape { height: 32px; font-size: 13.5px; }
+  /* ---------------------------------------------------------------- fios: tubo de energia azul com anéis de ouro */
+  .fio { filter: drop-shadow(0 0 7px rgb(60 170 255 / .95)) drop-shadow(0 0 16px rgb(30 120 255 / .7)); }
+  .fio .halo { stroke: #1466d8; opacity: 1; stroke-width: 15; }
+  .fio .linha { stroke: #c8f4ff; stroke-width: 6; }
+  .fio .fluxo { stroke: #e3bd6a; stroke-width: 24; stroke-linecap: butt; stroke-dasharray: 12 74; animation-duration: 6s; }
+  .fio.ativo .halo { opacity: 1; stroke-width: 16; stroke: #1560c0; }
+  .fio.ativo .linha { stroke: #e6fbff; }
+  .fio.ativo .fluxo { stroke: #ffe08a; stroke-width: 20; stroke-dasharray: 9 70; animation-duration: 1.2s; }
+  .aviso, .dlg, .ferramentas-menu, .menu-fio, .resultados { box-shadow: inset 0 0 0 1px rgb(4 10 20 / .9), 0 0 26px rgb(200 170 110 / .14), 0 24px 70px rgb(0 4 12 / .8); }
+  .hero h1 { font-family: var(--arc-serifa); }
+
+  &[data-leve] .aurora { display: block; }
+  &[data-leve] .aurora::before, &[data-leve] .aurora::after, &[data-leve] .aurora i { animation: none; }
+}
+@keyframes arc-gira { to { rotate: 360deg; } }
+@keyframes arc-pulsa { from { opacity: .35; } to { opacity: .7; } }
+@keyframes arc-brasa { to { background-position: 60px -400px, right 9vw bottom 5vh, left 7vw bottom 4vh, right 12vw top 44vh; } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-tema="arcano"] .aurora::before, :root[data-tema="arcano"] .aurora::after, :root[data-tema="arcano"] .aurora i { animation: none !important; }
+}
+
+/* ---- imagens do Nathan (assets-todos/hextech), como vieram: círculo de runas, grade hexagonal, engrenagens, cristais, brasas,
+   orbe, emblema (marca), cristal (ao lado do nome), cartão, cabo de energia e conector nas pontas do cabo. */
+:root[data-tema="arcano"] {
+  --fio-imagem: url("temas/arcano/corda.webp"); --fio-imagem-periodo: 436.00; --fio-imagem-altura: 56; --fio-imagem-fatias: 34;
+  --fio-ponta: url("temas/arcano/conector.webp"); --fio-ponta-largura: 62; --fio-ponta-altura: 26.6;
+  .aurora::before { width: 128vh; aspect-ratio: 1312 / 1133; background: url("temas/arcano/runas.webp") center / contain no-repeat; opacity: .9; filter: none; animation: none; }
+  .aurora::after { inset: auto; left: 48%; top: 50%; translate: -50% -50%; width: 112vh; aspect-ratio: 1840 / 1136; background: url("temas/arcano/grade.webp") center / contain no-repeat; opacity: .75; -webkit-mask: none; mask: none; }
+  .aurora i { opacity: 1; animation: none; }
+  .aurora i:nth-child(1) { inset: 0; width: auto; height: auto; opacity: .3; background: url("temas/arcano/engrenagem-grande.webp") right -18vw top -30vh / auto 120vh no-repeat; }
+  .aurora i:nth-child(2) { left: auto; bottom: auto; right: 5vw; top: 30vh; width: 34vh; height: 34vh; background: url("temas/arcano/orbe.webp") center / 46% auto no-repeat, url("temas/arcano/engrenagem.webp") center / contain no-repeat; }
+  .aurora i:nth-child(3) { animation: none; -webkit-mask: none; mask: none; background: url("temas/arcano/brasas.webp") right 13vw bottom 9vh / 30vw auto no-repeat, url("temas/arcano/cristal-grande.webp") right 6vw bottom 3vh / auto 26vh no-repeat, url("temas/arcano/cristais.webp") left 4vw bottom 3vh / auto 17vh no-repeat; }
+  .marca-icone { width: 38px; height: 44px; background: url("temas/arcano/emblema.webp") center / contain no-repeat; }
+  .marca-icone > * { display: none; }
+  .cartao, .cartao.ocupado { box-shadow: 0 24px 60px rgb(0 4 12 / .6); }
+  .cartao.selecionado { box-shadow: 0 0 0 2px #f6e6b0, 0 24px 60px rgb(0 4 12 / .6); }
+  .cartao-fundo { border: 0 solid transparent; border-radius: 0; background: none; box-shadow: none; border-image: url("temas/arcano/cartao.webp") 216 216 216 216 fill / 58.3px 58.3px 58.3px 58.3px / 0.0px 0.0px 0.0px 0.0px stretch; }
+  .cartao.ocupado .cartao-fundo { filter: brightness(1.25); }
+  .cartao.atencao .cartao-fundo { filter: sepia(.5) saturate(1.6) brightness(1.15); }
+  .cartao::after { display: none; }
+  .cab { background: none; border-bottom-color: rgb(200 170 110 / .3); padding-left: 36px; padding-right: 52px; }
+  .rodape { border-top-color: rgb(200 170 110 / .25); padding-left: 58px; padding-right: 58px; }
+  .orbe { width: 17px; height: 34px; border-radius: 0; clip-path: none; background: url("temas/arcano/cristal.webp") center / contain no-repeat; box-shadow: none; }
+
+  .fio, .fio.ativo, .fio.revisao, .fio:hover { filter: none; }
+  .fio .linha, .fio.ativo .linha, .fio:hover .linha, .fio.revisao .linha { stroke: transparent; stroke-dasharray: none; animation: none; filter: none; }
+  .fio .fluxo, .fio.ativo .fluxo, .fio.revisao .fluxo, .fio.nascendo .fluxo, .fio:hover .fluxo { display: none; }
+  .fio .halo, .fio:hover .halo, .fio.revisao .halo { stroke: #3c96ff; opacity: 0.12; stroke-width: 58px; filter: blur(7px); }
+  .fio.ativo .halo { stroke: #3c96ff; opacity: 0.29; stroke-width: 66px; filter: blur(7px); }
+  .fio .alvo { stroke-width: 40px; }
+  /* a corda é pintada num quadro só (js/cordas.js): aqui vai só o quanto ela corre, em px por segundo (parada e em uso).
+     No modo leve e com "reduzir movimento" ela não corre. Em uso ou sob o mouse ela clareia (--fio-brilho, padrão 1.18). */
+  --fio-vel: 22; --fio-vel-ativo: 110;
+  &[data-leve] .fio .halo, &[data-leve] .fio .linha { filter: none; }
+}
+/* <<< tema arcano */
+
+/* >>> tema souls */
+/* ================================================================== tema Terras Sombrias
+   Masmorra de pedra e madeira à luz de vela. Cartões de pergaminho queimado em moldura de madeira com cantos dourados, brasão do
+   papel e vela. A espada, a corda dos fios, as poções, a ampulheta, a pena, o rolo e o pergaminho são imagens do Nathan. Os controles do cartão (Conversa/Terminal, olho, ampliar, fechar,
+   Arquivos e o campo de escrever) aparecem ao passar o mouse, para o cartão parado ficar limpo. O terminal continua escuro. */
+:root[data-tema="souls"] {
+  --bg: #0a0908; --superficie: 32 23 15; --superficie-alta: 46 33 22; --veu: 5 4 3;
+  --acento1: 201 162 39; --acento2: 138 122 91; --acento3: 92 107 90;
+  --texto: #e8ddc9; --discreto: #b6a688; --apagado: #7d6e56; --codigo: #14100b; --fundo-terminal: #0d0a07;
+  --raio: 4px; --sans: "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif; --ouro: #c9a227; --lenha: url("temas/souls/madeira.png");
+  /* o fio é a imagem da corda repetida ao longo da curva (js/tranca.js): 3 trechos lado a lado, cada um cortado em 3 fatias */
+  --fio-imagem: url("temas/souls/corda.webp"); --fio-imagem-periodo: 39; --fio-imagem-altura: 40; --fio-imagem-fatias: 3;
+  /* a corda é pintada num quadro só (js/cordas.js): px por segundo que ela corre (parada e em uso) e o quanto clareia em uso */
+  --fio-vel: 7.8; --fio-vel-ativo: 30; --fio-brilho: 1.15;
+
+  .aurora { background: #0a0806 url("temas/souls/fundo.webp") center / cover no-repeat; }
+  .grade { background-image: none; }
+  .aurora::before { content: ""; position: absolute; inset: 0; background: url("temas/souls/brasas.png") 0 0 / 520px 760px; -webkit-mask: linear-gradient(180deg, transparent 6%, #000 62%); mask: linear-gradient(180deg, transparent 6%, #000 62%); animation: sou-brasa 34s linear infinite; }
+  .aurora::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 30vw 34vh at 95% 92%, rgb(255 150 50 / .36), transparent 70%), radial-gradient(ellipse 70vw 46vh at 50% 112%, rgb(210 96 22 / .26), transparent 70%), radial-gradient(ellipse 46vw 50vh at 44% 46%, rgb(255 190 110 / .07), transparent 70%); animation: sou-vela 2.6s ease-in-out infinite alternate; }
+  /* cantos de filigrana do palco, embaixo da barra de cima */
+  .aurora i { display: block; width: 150px; height: 150px; border-radius: 0; animation: none; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .8)); opacity: .9; }
+  .aurora i:nth-child(1) { left: 6px; top: 70px; right: auto; bottom: auto; background: url("temas/souls/canto0.svg") 0 0 / contain no-repeat; }
+  .aurora i:nth-child(2) { right: 6px; top: 70px; left: auto; bottom: auto; background: url("temas/souls/canto1.svg") 0 0 / contain no-repeat; }
+  .aurora i:nth-child(3) { display: none; }
+  /* a raiz ganha data-vista em main.js (um :has() na raiz custava um recálculo de estilo da página a cada mudança na tela);
+     o :not(#_) mantém o peso que a regra tinha */
+  &[data-vista]:not([data-vista="palco"]):not(#_) .aurora i { display: none; }
+
+  .topo { background: linear-gradient(180deg, rgb(56 37 21 / .97), rgb(24 15 8 / .98)), var(--lenha); border: 1px solid rgb(176 136 56 / .85); box-shadow: inset 0 0 0 1px rgb(10 6 3 / .9), 0 6px 20px rgb(0 0 0 / .7); }
+  .marca-nome { background: none; -webkit-background-clip: border-box; background-clip: border-box; animation: none; color: #ecd9a6;  }
+  .seg { border: 1px solid rgb(176 136 56 / .85); background: transparent; }
+  .seg-pilula { background: linear-gradient(180deg, #f8e08e, #d9aa3e 48%, #9a6e1c); box-shadow: 0 0 14px rgb(240 190 80 / .6), inset 0 1px 0 #fff3c4; border: 0; }
+  .seg button { color: #f0e6d0; } .seg button.ativo { color: #fffbea; }
+  .busca input { background: rgb(12 8 4 / .85); border: 1px solid rgb(176 136 56 / .85); }
+  .busca input:focus { border-color: #f0cf74; box-shadow: 0 0 0 1px #f0cf74; }
+  .btn, .btn-icone { background: linear-gradient(180deg, rgb(74 50 28 / .98), rgb(38 24 13 / .98) 48%, rgb(20 12 6 / .98)); border: 1px solid #a07c32; color: #f4ead4; }
+  .btn:hover, .btn-icone:hover { border-color: #f0cf74; }
+  .btn-brilho { background: linear-gradient(180deg, #f8e08e, #d9aa3e 48%, #9a6e1c); color: #fffbea; border: 1px solid #ffeeb4; box-shadow: 0 0 18px rgb(240 190 80 / .65), inset 0 1px 0 #fff3c4; }
+  .hud-dica { color: #e8ddc9; text-shadow: 0 0 6px rgb(0 0 0 / .8); }
+  .hud-zoom { background: linear-gradient(180deg, rgb(56 37 21 / .97), rgb(24 15 8 / .98)), var(--lenha); border: 1px solid rgb(176 136 56 / .85); }
+  .hud-pct { color: #f0cf74; }
+  .btn-quadro, .btn-cenas, .btn-uso, .btn-ferramentas { background: linear-gradient(180deg, rgb(74 50 28 / .98), rgb(38 24 13 / .98) 48%, rgb(20 12 6 / .98)); color: #f4ead4; border: 1px solid #a07c32; }
+  .aviso, .dlg, .ferramentas-menu, .menu-fio, .resultados { border: 1px solid rgb(176 136 56 / .85); }
+
+  /* barra de cima inteira, de madeira com friso dourado; brasão no lugar do símbolo */
+  .topo { top: 0; left: 0; right: 0; width: auto; height: 62px; border-radius: 0; border-width: 0 0 2px; gap: 8px; padding-left: 12px; backdrop-filter: none; -webkit-backdrop-filter: none;
+    padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 150px)) + 12px); box-shadow: inset 0 -1px 0 #0a0502, inset 0 -4px 0 rgb(240 200 110 / .16), 0 6px 22px rgb(0 0 0 / .75); }
+  .marca { gap: 8px; }
+  .marca-icone { width: 42px; height: 46px; background: url("temas/souls/logo.svg") center / contain no-repeat; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .8)); }
+  .marca-icone > * { display: none; }
+  .marca-nome { font-size: 27px; font-weight: 500; letter-spacing: .01em; text-shadow: 0 2px 3px #000, 0 0 14px rgb(240 190 80 / .25); }
+  .seg { border: 0; background: none; padding: 0; gap: 6px; }
+  .seg-pilula { display: none; }
+  .seg button { height: 40px; padding: 0 12px; border-radius: 7px; font-size: 15.5px; font-weight: 700; color: #f4ead4; text-shadow: 0 1px 2px #000; background: linear-gradient(180deg, rgb(74 50 28 / .98), rgb(38 24 13 / .98) 48%, rgb(20 12 6 / .98)); border: 1.5px solid #a07c32; box-shadow: inset 0 1px 0 rgb(255 226 150 / .28), inset 0 0 0 1px #0a0502, 0 2px 5px rgb(0 0 0 / .6); }
+  .seg button:hover { border-color: #f0cf74; }
+  .seg button.ativo { background: linear-gradient(180deg, #f8e08e, #d9aa3e 48%, #9a6e1c); border-color: #fff0b8; color: #fffbea; text-shadow: 0 1px 2px #5a3200, 0 0 7px #6a3e00; box-shadow: 0 0 16px rgb(240 190 80 / .7), inset 0 1px 0 #fff6d0, inset 0 0 0 1px rgb(110 70 10 / .6); }
+  .busca { min-width: 190px; margin-left: 2px; }
+  .acoes { gap: 6px; }
+  .busca input { height: 40px; border-radius: 7px; border-width: 1.5px; font-size: 15px; box-shadow: inset 0 2px 6px rgb(0 0 0 / .7); }
+  .busca kbd { border-color: rgb(176 136 56 / .7); color: #e8ddc9; }
+  .btn, .btn-icone, .sinc { height: 40px; padding: 0 11px; border-radius: 7px; border-width: 1.5px; font-weight: 700; font-size: 15px; text-shadow: 0 1px 2px #000; box-shadow: inset 0 1px 0 rgb(255 226 150 / .28), inset 0 0 0 1px #0a0502, 0 2px 5px rgb(0 0 0 / .6); }
+  .btn.pequeno { height: 30px; font-size: 13px; }
+  .sinc { background: linear-gradient(180deg, rgb(74 50 28 / .98), rgb(38 24 13 / .98) 48%, rgb(20 12 6 / .98)); border: 1.5px solid #a07c32; color: #f4ead4; font-size: 14.5px; padding: 0 10px; gap: 6px; }
+  .fonte { border: 1.5px solid #a07c32; border-radius: 7px; background: rgb(12 8 4 / .85); box-shadow: inset 0 0 0 1px #0a0502, 0 2px 5px rgb(0 0 0 / .6); }
+  .fonte-pilula { background: linear-gradient(180deg, #f8e08e, #d9aa3e 48%, #9a6e1c); border-radius: 5px; box-shadow: 0 0 12px rgb(240 190 80 / .6), inset 0 1px 0 #fff3c4; }
+  .fonte-op { font-weight: 700; font-size: 14.5px; color: #e8ddc9; text-shadow: 0 1px 2px #000; }
+  .fonte-op.ativo { color: #fffbea; text-shadow: 0 1px 2px #5a3200; }
+  .btn-brilho { height: 40px; padding: 0 13px; border-radius: 7px; font-size: 15.5px; font-weight: 700; text-shadow: 0 1px 2px #5a3200, 0 0 7px #6a3e00; }
+  .btn-brilho.pequeno { height: 30px; font-size: 13px; }
+  /* barra de baixo inteira */
+  .hud { left: 0; right: 0; bottom: 0; padding: 7px 16px; background: linear-gradient(180deg, rgb(48 31 18 / .97), rgb(20 12 6 / .98)), var(--lenha); border-top: 2px solid rgb(176 136 56 / .85); box-shadow: inset 0 1px 0 #0a0502, inset 0 4px 0 rgb(240 200 110 / .12), 0 -6px 20px rgb(0 0 0 / .7); }
+  .hud-dica { font-size: 13.5px; min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hud-zoom { background: none; border: 0; padding: 0; gap: 8px; }
+  .btn-quadro, .btn-cenas, .btn-uso, .btn-ferramentas { height: 40px; border-radius: 7px; border-width: 1.5px; font-weight: 700; font-size: 15.5px; text-shadow: 0 1px 2px #000; box-shadow: inset 0 1px 0 rgb(255 226 150 / .28), inset 0 0 0 1px #0a0502, 0 2px 5px rgb(0 0 0 / .6); }
+  .btn-quadro { background: linear-gradient(180deg, rgb(150 110 38 / .95), rgb(88 60 18 / .97)); border-color: #f0cf74; box-shadow: inset 0 1px 0 rgb(255 236 170 / .5), inset 0 0 0 1px #0a0502, 0 0 12px rgb(240 190 80 / .35); }
+  .hud .btn-icone { height: 40px; min-width: 40px; }
+
+  /* ---------------------------------------------------------------- cartões: moldura de madeira, miolo de pergaminho */
+  .cartao { --emblema: none; --bancada: url("temas/souls/ampulheta.webp") right 112px bottom 7px / auto min(122px, 40%) no-repeat, url("temas/souls/pena.webp") right 12px bottom 7px / auto min(172px, 56%) no-repeat; --tinge: transparent; --u: calc((100cqw - 30px) / 100); container-type: inline-size; box-shadow: 0 30px 70px rgb(0 0 0 / .85), 0 0 50px -6px rgb(255 150 50 / .3); }
+  .cartao[data-papel="maestro"] { --emblema: url("temas/souls/elmo.webp"); --bancada: url("temas/souls/pocao-roxa.webp") left 20px bottom 8px / auto min(114px, 38%) no-repeat; --tinge: rgb(150 36 20 / .5); }
+  .cartao[data-papel="revisor"] { --emblema: url("temas/souls/escudo.webp"); --bancada: url("temas/souls/pocao-verde.webp") right 14px bottom 7px / auto min(104px, 34%) no-repeat, url("temas/souls/rolo.webp") right 66px bottom 6px / auto min(76px, 25%) no-repeat; }
+  .cartao-fundo {
+    border: 0; border-radius: 4px;
+    background: linear-gradient(var(--tinge) 0 0), linear-gradient(180deg, rgb(255 220 150 / .10), transparent 26%, rgb(0 0 0 / .38)), var(--lenha) 0 0 / 256px;
+    box-shadow: inset 0 0 0 1px #0a0502, inset 0 0 0 2.5px rgb(214 170 80 / .5), inset 0 0 0 4px rgb(10 5 2 / .8), 0 0 0 1px #0a0502, 0 0 0 2.5px rgb(196 152 62 / .85), 0 0 0 4px #0a0502;
+  }
+  /* cantos de filigrana por cima da moldura */
+  .cartao-fundo::after { content: ""; position: absolute; inset: -5px;
+    background: url("temas/souls/canto0.svg") 0 0 / 84px no-repeat, url("temas/souls/canto1.svg") 100% 0 / 84px no-repeat, url("temas/souls/canto2.svg") 0 100% / 84px no-repeat, url("temas/souls/canto3.svg") 100% 100% / 84px no-repeat; filter: drop-shadow(0 1px 1px rgb(0 0 0 / .7)); }
+  /* a espada do mestre (imagem do Nathan, já inclinada): fica ATRÁS do cartão (a camada .anel é a de baixo de tudo). Aparecem o
+     punho, a guarda e o começo da lâmina à esquerda e a ponta saindo por baixo; a outra metade da lâmina passa por trás. Balança de leve, presa pelo pomo */
+  .anel { display: block; inset: 0; opacity: 1; overflow: visible; border-radius: 0; }
+  .anel i { display: none; }
+  .cartao.encerrada .anel { opacity: 1; }
+  .cartao[data-papel="maestro"] .anel::before { content: ""; position: absolute; left: -96px; top: 58px; width: 159px; height: 476px; transform-origin: 34px 12px; background: url("temas/souls/espada.webp") center / 100% 100% no-repeat; filter: drop-shadow(13px 8px 5px rgb(0 0 0 / .7)); animation: sou-espada 7s ease-in-out infinite alternate; }
+  /* brasão do papel por cima do canto; vela acesa atrás dele (mestre) ou no outro canto */
+  .cartao::before { content: ""; position: absolute; left: 4px; top: -24px; width: 90px; height: 126px; z-index: 5; pointer-events: none; background: var(--emblema) center / contain no-repeat; filter: drop-shadow(0 5px 7px rgb(0 0 0 / .8)); }
+  .cartao::after { content: ""; position: absolute; right: -34px; top: -74px; width: 122px; height: 117px; z-index: 4; pointer-events: none; background: url("temas/souls/vela.webp") center / contain no-repeat; animation: sou-chama 1.7s ease-in-out infinite alternate; }
+  .cartao[data-papel="maestro"]::after { right: auto; left: -52px; top: -94px; }
+  .cartao.encerrada::after { animation: none; filter: brightness(.5) grayscale(.8); }
+  .cartao.ocupado { box-shadow: 0 30px 70px rgb(0 0 0 / .85), 0 0 60px 0 rgb(255 160 60 / .5); }
+  .cartao.atencao { box-shadow: 0 0 0 6px rgb(240 200 100 / .55), 0 30px 70px rgb(0 0 0 / .85), 0 0 60px 0 rgb(255 200 80 / .6); }
+  .cartao.selecionado { box-shadow: 0 0 0 6px rgb(248 232 180 / .75), 0 30px 70px rgb(0 0 0 / .85), 0 0 40px 0 rgb(240 200 100 / .55); }
+  .porta { border-color: #e9c46a; box-shadow: 0 0 10px #e9c46a, 0 0 20px rgb(233 196 106 / .5); }
+  .porta::after { background: #e9c46a; }
+
+  /* cabeçalho: só "Nome • papel • modelo"; o estado desce para o rodapé e os controles aparecem com o mouse */
+  .cartao:not([data-papel="maestro"], [data-papel="revisor"]) .cab { padding-left: 22px; }
+  .cab { position: static; z-index: 2; margin: 15px 15px 0; padding: 0 70px 0 96px; color: #f6ecd8; border-bottom: 2px solid #0e0703; box-shadow: 0 1px 0 rgb(214 170 80 / .45); background: linear-gradient(180deg, rgb(255 226 160 / .07), rgb(0 0 0 / .22)); }
+  .orbe { display: none; }
+  .cab-nome { font-weight: 500; color: #fbf3df; text-shadow: 0 2px 3px #000; }
+  .cab-nome-campo { width: 220px; }
+  .tag, .tag.modelo, .tag.maestro, .tag.agente { background: none; border: 0; padding: 0; color: #efe3c8; text-shadow: 0 1px 2px #000; }
+  .cab .tag::before { content: "•"; margin-right: 9px; color: #d9b55a; }
+  .estado { font-style: italic; color: #efe3c8; text-shadow: 0 1px 2px #000; }
+  .estado.ocupado { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: #f4d47c; }
+  .estado.atencao { color: #ffd77a; font-weight: 700; }
+  .cab::before { content: ""; position: absolute; right: 70px; top: 17px; width: 330px; height: 74px; pointer-events: none; opacity: 0; transition: opacity .2s; background: linear-gradient(90deg, transparent, rgb(30 18 9 / .96) 22%), linear-gradient(90deg, transparent, var(--tinge) 22%); }
+  .cab .modos, .cab .cab-btn { position: absolute; top: 41px; opacity: 0; transition: opacity .2s; }
+  .cab .modos { right: 172px; top: 39px; border: 1px solid rgb(176 136 56 / .8); background: rgb(12 7 3 / .75); }
+  .cab .cab-btn.olho { right: 140px; } .cab .cab-btn { right: 110px; color: #efe3c8; } .cab .cab-btn.fechar { right: 80px; }
+  .modos button { font-size: 13px; color: #e8ddc9; }
+  .modos button.ativo { background: linear-gradient(180deg, #f8e08e, #d9aa3e 48%, #9a6e1c); color: #1a0e04; font-weight: 700; box-shadow: none; }
+  .cartao:is(:hover, :focus-within, .selecionado) .cab::before, .cartao:is(:hover, :focus-within, .selecionado) .cab .modos, .cartao:is(:hover, :focus-within, .selecionado) .cab .cab-btn { opacity: 1; }
+  /* o medidor de tokens mora na faixa de baixo, à direita: no cabeçalho os botões que aparecem com o mouse passavam por cima dele */
+  .rodape .chip-uso { height: 24px; padding: 0 10px; font-size: 13px; color: #f6e3a6; background: rgb(12 7 3 / .55); border-color: rgb(214 170 80 / .7); text-shadow: 0 1px 2px #000; }
+  .rodape .chip-uso:hover { background: rgb(12 7 3 / .8); }
+
+  /* miolo: a folha de pergaminho do Nathan, sem esticar. A imagem entra na largura do miolo; como o miolo é mais baixo que a
+     folha, a parte de cima da folha fica presa em cima (.conversa::before) e a de baixo, com as runas, presa embaixo
+     (.corpo::before), e as duas se fundem no meio. Em cartão muito alto, o meio da folha (pergaminho-meio) completa o vão. */
+  .corpo { margin: 0 15px; background: url("temas/souls/pergaminho-meio.webp") center / 100% max(0px, calc(100% - 80 * var(--u))) no-repeat, linear-gradient(#1a0f07, #100804); box-shadow: inset 0 0 0 1px #0a0502, inset 0 3px 8px rgb(0 0 0 / .55); }
+  .corpo::before, .corpo > .conversa::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; height: min(62%, 52 * var(--u)); pointer-events: none; }
+  .corpo::before { bottom: 0; background: url("temas/souls/pergaminho.webp") center bottom / 100% auto no-repeat; -webkit-mask-image: linear-gradient(transparent, #000 15%); mask-image: linear-gradient(transparent, #000 15%); }
+  .corpo > .conversa::before { top: 0; background: url("temas/souls/pergaminho.webp") center top / 100% auto no-repeat; -webkit-mask-image: linear-gradient(#000 85%, transparent); mask-image: linear-gradient(#000 85%, transparent); }
+  /* os objetos do Nathan pousados no pé da folha: poção roxa (mestre), ampulheta e pena no tinteiro (programador e demais), rolo
+     com selo e poção verde (revisor). Ficam atrás do texto e esmaecem quando o campo de escrever aparece */
+  .corpo > .conversa::after { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--bancada); filter: drop-shadow(0 3px 3px rgb(40 20 5 / .45)); transition: opacity .25s; pointer-events: none; }
+  .cartao:has(.term:not([hidden])) .corpo { background: #100804; }
+  .cartao:has(.term:not([hidden])) .corpo::before { display: none; }
+  .rodape { margin: 0 15px 15px; padding-left: 17px; padding-right: 44px; gap: 14px; color: #efe3c8; border-top: 2px solid #0e0703; box-shadow: 0 -1px 0 rgb(214 170 80 / .35); background: linear-gradient(180deg, rgb(0 0 0 / .18), rgb(0 0 0 / .34)); text-shadow: 0 1px 2px #000; }
+  .rodape .acao { font-family: var(--sans); font-size: 16px; }
+  .rodape .caixa { color: #f4d47c; }
+  /* dentro do pergaminho a tinta é escura */
+  .conversa {
+    --tinta: 44 28 12; --superficie: 226 213 180; --superficie-alta: 236 225 196; --poco: 204 188 150; --texto: #2a1c10; --texto-forte: #1a1008; --discreto: #49381f; --apagado: #6a5536;
+    --borda: rgb(60 40 20 / .28); --borda-forte: rgb(60 40 20 / .5); --codigo: #e6dabb; --perigo: #9c1a2a; --ambar: #8a4b08; --verde: #2f6b3a; --acento1: 132 82 14; --acento2: 60 90 110; --acento3: 70 96 60;
+    color: var(--texto); color-scheme: light; font-weight: 500;
+  }
+  .conversa > * { --cor: #7a4a12; }
+  /* o pé da folha é dos objetos (poção, ampulheta, rolo): a conversa parada no fim deixa esse pedaço livre, sem texto por cima */
+  .conv-rolo { padding: 20px 24px 62px; }
+  .conv-md a { color: #7a1c0e; }
+  .conversa :is(.conv-de b, .conv-selo) { color: color-mix(in srgb, var(--de) 16%, #0d0d0d); }
+  .conversa .conv-selo { border-color: color-mix(in srgb, var(--de) 50%, #0d0d0d); }
+  .conversa .conv-detalhe pre { color: var(--texto); }
+  .conv-agente { border-left: 0; padding-left: 0; margin: 4px 0 10px; }
+  .conv-agente > :first-child { margin-top: 0; }
+  .conv-vazio { font-style: italic; text-align: left; padding: 4px 0 10px; }
+  .conv-digitando { padding-left: 0; font-size: 15px; font-style: italic; }
+  /* Arquivos e o campo de escrever: somem com o cartão parado, voltam com o mouse, com foco ou com rascunho */
+  .conv-arq { position: absolute; z-index: 2; top: 0; right: 0; padding: 8px 12px 0; }
+  .conv-arq:has(.conv-arq-grade:not([hidden])) { position: static; }
+  .conv-arq-botao { opacity: 0; transition: opacity .2s; background: rgb(236 225 196 / .9); }
+  .conv-baixo { opacity: 0; transition: opacity .2s; border-top-color: transparent; background: linear-gradient(180deg, transparent, rgb(226 211 176 / .92) 34%); }
+  .conv-entrada { background: rgb(244 236 212 / .9); }
+  .cartao:is(:hover, :focus-within, .selecionado) .conv-arq-botao, .conv-arq-botao:is(.aberto, .novidade), .cartao:is(:hover, :focus-within, .selecionado) .conv-baixo, .conv-baixo:focus-within, .conv-baixo:has(.conv-entrada:not(:placeholder-shown)), .conv-baixo:has(.conv-anexos:not([hidden])) { opacity: 1; }
+  .cartao:is(:hover, :focus-within, .selecionado) .conversa::after, .cartao:has(.conv-entrada:not(:placeholder-shown)) .conversa::after { opacity: .16; }
+  @media (hover: none) { .cab::before, .cab .modos, .cab .cab-btn, .conv-arq-botao, .conv-baixo { opacity: 1; } .conversa::after { opacity: .16; } }
+
+
+  .cab { height: 78px; gap: 8px; }
+  .cab-nome { font-size: 29px; max-width: 250px; flex: none; }
+  .cab .tag { font-size: 18.5px; padding: 3px 10px; flex: 0 1 auto; min-width: 5ch; overflow: hidden; text-overflow: ellipsis; }
+  .cab .tag.modelo { flex-shrink: 100000; }
+  .cab .modos, .cab .cab-btn { flex: none; }
+
+  .cab .chip-uso, .cab .estado { display: none; }
+  .cab .modos { margin-left: auto; }
+  .rodape .estado { display: flex; flex: none; margin-left: 0; font-size: inherit; }
+  .rodape .estado:empty { display: none; }
+  .rodape .acao { flex: 0 1 auto; min-width: 0; }
+  .rodape .chip-uso:not([hidden]) { display: inline-flex; flex: none; margin-left: auto; }
+  .rodape .chip-uso:not([hidden]) + .caixa { margin-left: 0; }
+  .conversa { font-size: 21px; }
+  .conv-vazio { font-size: 20px; }
+  .rodape { height: 32px; font-size: 13.5px; }
+  .cab .tag { padding: 0; }
+  .cab-nome { max-width: 280px; }
+  .rodape { height: 42px; font-size: 16px; }
+  .rodape .estado { font-size: 17px; }
+  .conv-vazio { font-size: 16px; }
+  /* ---------------------------------------------------------------- fios: a corda trançada do Nathan, repetida ao longo da curva
+     (js/tranca.js põe as fatias; aqui ela ganha sombra, brilho e corre devagar; mais depressa quando o fio está em uso) */
+  .fio .halo { stroke: #ffb04a; opacity: .09; stroke-width: 54; filter: blur(7px); }
+  .fio .linha { stroke: rgb(0 0 0 / .62); stroke-width: 30; stroke-dasharray: none; stroke-linecap: butt; transform: translate(3px, 7px); filter: blur(4px); }
+  .fio .fluxo { display: none; }
+  .fio .alvo { stroke-width: 42; }
+  .fio.ativo .halo { opacity: .22; stroke-width: 62; }
+  .fio:hover .linha { stroke-width: 30; }
+  .fio.revisao .halo { stroke: #ff8a3a; }
+  .aviso, .dlg, .ferramentas-menu, .menu-fio, .resultados { box-shadow: inset 0 0 0 1px rgb(10 6 3 / .9), 0 24px 70px rgb(0 0 0 / .85); }
+
+  &[data-leve] .aurora { display: block; }
+  &[data-leve] .aurora::before, &[data-leve] .aurora::after, &[data-leve] .cartao::after, &[data-leve] .anel::before { animation: none; }
+  &[data-leve] .fio .linha, &[data-leve] .fio .halo { filter: none; }
+  &[data-leve] .fio .linha { opacity: .5; }
+  &[data-leve] .fio .halo { opacity: .05; }
+}
+@keyframes sou-brasa { to { background-position: 60px -760px; } }
+@keyframes sou-vela { from { opacity: .55; } to { opacity: 1; } }
+@keyframes sou-espada { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
+@keyframes sou-chama { from { filter: brightness(.9); } to { filter: brightness(1.14); } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-tema="souls"] .aurora::before, :root[data-tema="souls"] .aurora::after, :root[data-tema="souls"] .cartao::after, :root[data-tema="souls"] .anel::before { animation: none !important; }
+}
+/* <<< tema souls */
+
+/* >>> tema bosque */
+/* ================================================================== tema Bosque Encantado
+   Floresta em aquarela com vaga-lumes. Cartões translúcidos com fio dourado e raminhos nos cantos; fios como cipós com luzes. */
+:root[data-tema="bosque"] {
+  --bg: #0e1f1a; --superficie: 34 70 64; --superficie-alta: 44 86 78; --veu: 8 22 18;
+  --acento1: 127 191 90; --acento2: 110 198 232; --acento3: 242 209 107;
+  --texto: #eef7ea; --discreto: #c2d8c8; --apagado: #86a892; --codigo: #12281f; --fundo-terminal: #0c1a15;
+  --raio: 16px; --ouro: #d9c27a;
+
+  .aurora { background: #1c3a34 url("temas/bosque/fundo.webp") center / cover no-repeat; }
+  .grade { background-image: none; }
+  .aurora::before { content: ""; position: absolute; inset: -40px; background: url("temas/bosque/lumes1.png") 0 0 / 480px 420px; animation: bos-voa 46s linear infinite, bos-pisca 3.2s ease-in-out infinite alternate; }
+  .aurora::after { content: ""; position: absolute; inset: -40px; background: url("temas/bosque/lumes2.png") 200px 120px / 480px 420px; animation: bos-voa2 64s linear infinite, bos-pisca 4.4s ease-in-out -2s infinite alternate; }
+  .aurora i { display: none; }
+
+  .topo { background: linear-gradient(180deg, rgb(58 104 92 / .88), rgb(38 78 72 / .9)); border: 1px solid rgb(217 194 122 / .75); box-shadow: 0 6px 20px rgb(10 30 24 / .35); }
+  .marca-nome { background: none; -webkit-background-clip: border-box; background-clip: border-box; animation: none; color: #f6efc4; font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; }
+  .seg { border: 1px solid rgb(217 194 122 / .75); background: rgb(20 50 44 / .3); }
+  .seg-pilula { background: linear-gradient(180deg, #faf3bc, #e6d97e); box-shadow: 0 0 14px rgb(250 240 160 / .55); border: 0; }
+  .seg button { color: #eef7ea; } .seg button.ativo { color: #23402c; }
+  .busca input { background: rgb(24 54 48 / .6); border: 1px solid rgb(217 194 122 / .75); }
+  .busca input:focus { border-color: #f2d16b; box-shadow: 0 0 0 1px #f2d16b; }
+  .btn, .btn-icone { background: linear-gradient(180deg, rgb(70 116 100 / .9), rgb(44 86 78 / .92)); border: 1px solid rgb(217 194 122 / .75); color: #f4fbef; }
+  .btn:hover, .btn-icone:hover { border-color: #f2d16b; }
+  .btn-brilho { background: linear-gradient(180deg, #f6f3a8, #cfe07a); color: #1f3a22; border: 1px solid #fffbd0; box-shadow: 0 0 16px rgb(240 240 150 / .55); }
+  .hud-dica { color: #f4fbef; text-shadow: 0 0 6px rgb(10 30 24 / .9); }
+  .hud-zoom { background: linear-gradient(180deg, rgb(58 104 92 / .88), rgb(38 78 72 / .9)); border: 1px solid rgb(217 194 122 / .75); }
+  .hud-pct { color: #f2d16b; }
+  .btn-quadro, .btn-cenas, .btn-uso, .btn-ferramentas { background: linear-gradient(180deg, rgb(70 116 100 / .9), rgb(44 86 78 / .92)); color: #f4fbef; border: 1px solid rgb(217 194 122 / .75); }
+  .aviso, .dlg, .ferramentas-menu, .menu-fio, .resultados { border: 1px solid rgb(217 194 122 / .75); }
+
+  .marca-nome { font-weight: 600; text-shadow: 0 1px 3px rgb(10 30 24 / .7); }
+  .seg button.ativo { font-weight: 700; }
+  .btn-quadro { background: linear-gradient(180deg, #e9dc8a, #c9b85a); color: #23402c; border-color: #fff6c0; }
+
+  /* ---------------------------------------------------------------- cartões */
+  .cartao { box-shadow: 0 0 0 3px rgb(22 54 48 / .55), 0 0 0 4px rgb(217 194 122 / .45), 0 22px 50px rgb(8 28 22 / .55); }
+  .cartao-fundo {
+    border: 2.5px solid var(--ouro); border-radius: 16px;
+    background: radial-gradient(ellipse 70% 60% at 25% 75%, rgb(96 156 132 / .55), transparent 70%), radial-gradient(ellipse 60% 50% at 80% 30%, rgb(70 130 140 / .5), transparent 70%), radial-gradient(ellipse 50% 40% at 60% 90%, rgb(120 160 110 / .35), transparent 70%), linear-gradient(170deg, rgb(48 100 96 / .62), rgb(38 84 80 / .7)), url("temas/bosque/aquarela.webp") center / cover;
+  }
+  .cartao::after {
+    content: ""; position: absolute; inset: -30px; z-index: 2; pointer-events: none; background-repeat: no-repeat;
+    background-image: url("temas/bosque/ramo1.svg"), url("temas/bosque/ramo3.svg"); background-position: 100% 0, 100% 100%; background-size: 116px 116px, 116px 116px; filter: drop-shadow(0 1px 2px rgb(8 28 22 / .6));
+  }
+  .cartao.ocupado { box-shadow: 0 0 0 3px rgb(22 54 48 / .55), 0 0 0 4px rgb(242 209 107 / .8), 0 0 40px 2px rgb(250 236 150 / .5), 0 22px 50px rgb(8 28 22 / .55); }
+  .cartao.atencao { box-shadow: 0 0 0 3px #f2b749, 0 0 40px 2px rgb(242 183 73 / .6), 0 22px 50px rgb(8 28 22 / .55); }
+  .cartao.selecionado { box-shadow: 0 0 0 3px #fffbd0, 0 0 30px 2px rgb(250 240 160 / .6), 0 22px 50px rgb(8 28 22 / .55); }
+  .anel i { background: conic-gradient(transparent 0deg, transparent 200deg, #f2d16b 280deg, #fffbe0 330deg, transparent 360deg); }
+  .cab { border-bottom: 1px solid rgb(217 194 122 / .35); }
+  .orbe { width: 38px; height: 22px; flex: none; border-radius: 0; background: url("temas/bosque/olho.svg") center / contain no-repeat; box-shadow: none; filter: drop-shadow(0 0 4px rgb(250 240 160 / .5)); }
+  .cab-nome { font-weight: 750; color: #fbfff6; text-shadow: 0 1px 3px rgb(8 28 22 / .7); }
+  .tag, .tag.modelo, .tag.maestro, .tag.agente { border-radius: 999px; border: 1px solid #f2e6a8; background: linear-gradient(180deg, #e4d58c, #c4b05c); color: #23402c; font-weight: 600; }
+  .cab .tag::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 4px; vertical-align: -1px; background: url("temas/bosque/folha.svg") center / contain no-repeat; }
+  .estado.ocupado { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: #f6ec9a; }
+  .rodape { border-top: 1px solid rgb(217 194 122 / .3); }
+  .rodape .caixa { color: #f6ec9a; }
+  .modos { border: 1px solid rgb(217 194 122 / .6); background: rgb(20 50 44 / .5); }
+  .modos button.ativo { background: linear-gradient(180deg, #faf3bc, #e0d27a); color: #23402c; }
+  .conversa > * { --cor: #f2e39a; }
+  /* véu escuro atrás da conversa: a aquarela do cartão continua aparecendo, e o texto claro passa a ter contraste para ler */
+  .corpo > .conversa { background: rgb(7 24 19 / .52); }
+  .conv-md a { color: #ffe9a3; }
+  .conv-selo { color: color-mix(in srgb, var(--de) 60%, #fff); }
+  .conv-voce-txt { background: rgb(16 46 38 / .88); border-color: rgb(242 227 154 / .55); color: #f6fbf0; }
+  .rodape .chip-uso { background: rgb(7 24 19 / .6); border-color: rgb(242 230 168 / .65); color: #fbfff6; }
+  .cab-btn { color: #f4f8ee; text-shadow: 0 1px 2px rgb(8 28 22 / .8); }
+
+
+  .cab { height: 58px; gap: 8px; }
+  .cab-nome { font-size: 21px; max-width: 250px; flex: none; }
+  .cab .tag { font-size: 13.5px; padding: 3px 10px; flex: 0 1 auto; min-width: 5ch; overflow: hidden; text-overflow: ellipsis; }
+  .cab .tag.modelo { flex-shrink: 100000; }
+  .cab .modos, .cab .cab-btn { flex: none; }
+
+  .cab .chip-uso, .cab .estado { display: none; }
+  .cab .modos { margin-left: auto; }
+  .rodape .estado { display: flex; flex: none; margin-left: 0; font-size: inherit; }
+  .rodape .estado:empty { display: none; }
+  .rodape .acao { flex: 0 1 auto; min-width: 0; }
+  .rodape .chip-uso:not([hidden]) { display: inline-flex; flex: none; margin-left: auto; }
+  .rodape .chip-uso:not([hidden]) + .caixa { margin-left: 0; }
+  .conversa { font-size: 15.5px; }
+  .conv-vazio { font-size: 14.5px; }
+  .rodape { height: 32px; font-size: 13.5px; }
+  .cab .tag { padding: 3px 11px; }
+  /* ---------------------------------------------------------------- fios: cipó com folhas e luzes */
+  .fio { filter: drop-shadow(0 2px 3px rgb(8 28 22 / .5)); }
+  .fio .halo { stroke: #7cbf5c; opacity: 1; stroke-width: 22; stroke-linecap: round; stroke-dasharray: 16 52; }
+  .fio .linha { stroke: #3a6e30; stroke-width: 9; }
+  .fio .fluxo { stroke: #fff6b0; stroke-width: 10; stroke-linecap: round; stroke-dasharray: .1 68; filter: drop-shadow(0 0 4px #ffe46a); animation-duration: 5s; }
+  .fio.ativo .halo { opacity: 1; stroke-width: 24; stroke: #9be074; }
+  .fio.ativo .fluxo { stroke: #fffbe0; stroke-width: 9; stroke-dasharray: .1 30; animation-duration: 1.2s; }
+  .fio.nascendo .halo { stroke-dasharray: 16 52; stroke-dashoffset: 0; animation: none; }
+  .aviso, .dlg, .ferramentas-menu, .menu-fio, .resultados { box-shadow: 0 0 0 3px rgb(22 54 48 / .5), 0 24px 60px rgb(8 28 22 / .6); }
+
+  &[data-leve] .aurora { display: block; }
+  &[data-leve] .aurora::before, &[data-leve] .aurora::after { animation: none; }
+}
+@keyframes bos-voa { to { background-position: 480px -420px; } }
+@keyframes bos-voa2 { to { background-position: -280px -300px; } }
+@keyframes bos-pisca { from { opacity: .35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-tema="bosque"] .aurora::before, :root[data-tema="bosque"] .aurora::after { animation: none !important; }
+}
+
+/* ---- imagens do Nathan (assets-todos/bosque), como vieram: árvore, samambaia, folha de bordo, fada, vagalume, olho (marca e ao
+   lado do nome), cartão de aquarela e cipó dos fios. O cenário de fundo continua o de antes: não veio imagem de fundo. */
+:root[data-tema="bosque"] {
+  --fio-imagem: url("temas/bosque/corda.webp"); --fio-imagem-periodo: 303.61; --fio-imagem-altura: 60; --fio-imagem-fatias: 23;
+  .aurora::before { inset: 0; background: url("temas/bosque/vagalume.webp") left 22vw top 16vh / 15vw auto no-repeat, url("temas/bosque/vagalume.webp") right 27vw bottom 10vh / 11vw auto no-repeat, url("temas/bosque/vagalume.webp") left 44vw top 66vh / 9vw auto no-repeat; animation: bos-pisca 3.2s ease-in-out infinite alternate; }
+  .aurora::after { inset: auto; right: 4vw; top: 12vh; width: 13vw; aspect-ratio: 777 / 780; background: url("temas/bosque/fada.webp") center / contain no-repeat; animation: bos-fada 7s ease-in-out infinite alternate; }
+  .aurora i { display: block; position: absolute; inset: auto; border-radius: 0; opacity: 1; filter: none; transform: none; animation: none; will-change: auto; }
+  .aurora i:nth-child(1) { left: -17vw; bottom: -1vh; height: 68vh; aspect-ratio: 1167 / 907; background: url("temas/bosque/arvore.webp") center / contain no-repeat; }
+  .aurora i:nth-child(2) { right: 0; bottom: -4vh; width: 35vw; aspect-ratio: 1516 / 706; background: url("temas/bosque/samambaia.webp") center / contain no-repeat; }
+  .aurora i:nth-child(3) { left: 21vw; bottom: 7vh; width: 7.5vw; aspect-ratio: 730 / 741; rotate: -16deg; background: url("temas/bosque/folha.webp") center / contain no-repeat; }
+  .marca-icone { width: 44px; height: 30px; background: url("temas/bosque/olho.webp") center / contain no-repeat; }
+  .marca-icone > * { display: none; }
+  .cartao, .cartao.ocupado { box-shadow: 0 22px 50px rgb(8 28 22 / .5); }
+  .cartao.atencao { box-shadow: 0 0 0 3px #f2b749, 0 22px 50px rgb(8 28 22 / .5); border-radius: 14px; }
+  .cartao.selecionado { box-shadow: 0 0 0 3px #fffbd0, 0 22px 50px rgb(8 28 22 / .5); border-radius: 14px; }
+  .cartao-fundo { border: 0 solid transparent; border-radius: 0; background: none; box-shadow: none; border-image: url("temas/bosque/cartao.webp") 192 192 192 192 fill / 89.1px 89.1px 89.1px 89.1px / 0.0px 0.0px 0.0px 0.0px stretch; }
+  .cartao.ocupado .cartao-fundo { filter: brightness(1.16) saturate(1.1); }
+  .cartao::after { display: none; }
+  .cab { padding-left: 54px; padding-right: 40px; gap: 7px; border-bottom-color: rgb(217 194 122 / .22); }
+  .rodape { padding-left: 50px; padding-right: 60px; border-top-color: rgb(217 194 122 / .2); }
+  .orbe { width: 32px; height: 22px; background: url("temas/bosque/olho.webp") center / contain no-repeat; filter: drop-shadow(0 1px 2px rgb(8 28 22 / .6)); }
+  .cab .tag::before { width: 11px; height: 11px; background-image: url("temas/bosque/folha.webp"); }
+
+  .fio, .fio.ativo, .fio.revisao, .fio:hover { filter: none; }
+  .fio .linha, .fio.ativo .linha, .fio:hover .linha, .fio.revisao .linha { stroke: transparent; stroke-dasharray: none; animation: none; filter: none; }
+  .fio .fluxo, .fio.ativo .fluxo, .fio.revisao .fluxo, .fio.nascendo .fluxo, .fio:hover .fluxo { display: none; }
+  .fio .halo, .fio:hover .halo, .fio.revisao .halo { stroke: #f6ec9a; opacity: 0.07; stroke-width: 54px; filter: blur(7px); }
+  .fio.ativo .halo { stroke: #f6ec9a; opacity: 0.17; stroke-width: 62px; filter: blur(7px); }
+  .fio .alvo { stroke-width: 40px; }
+  /* a corda é pintada num quadro só (js/cordas.js): aqui vai só o quanto ela corre, em px por segundo (parada e em uso).
+     No modo leve e com "reduzir movimento" ela não corre. Em uso ou sob o mouse ela clareia (--fio-brilho, padrão 1.18). */
+  --fio-vel: 16; --fio-vel-ativo: 80;
+  &[data-leve] .fio .halo, &[data-leve] .fio .linha { filter: none; }
+}
+@keyframes bos-fada { from { translate: 0 -8px; } to { translate: 0 10px; } }
+/* <<< tema bosque */
+
+/* >>> tema pixel-fazenda */
+/* ================================================================== tema Fazenda Pixel
+   Gramado escuro em pixel art com folhas de outono caindo. Cartões com moldura de bambu, retrato do papel e fios de corda. */
+:root[data-tema="pixel-fazenda"] {
+  --bg: #1d2b1f; --superficie: 28 54 34; --superficie-alta: 36 68 42; --veu: 8 18 10;
+  --acento1: 126 200 80; --acento2: 242 183 73; --acento3: 224 120 86;
+  --texto: #f2ead8; --discreto: #bccbaa; --apagado: #7d9272; --codigo: #142218; --fundo-terminal: #101a12;
+  --raio: 3px; --bambu: #5fae3a; --lenha: #b5622e;
+
+  .aurora { background: #1b3820 url("temas/pixel-fazenda/grama.png") 0 0 / 768px 768px; image-rendering: pixelated; }
+  .grade { background-image: none; }
+  .aurora::before { content: ""; position: absolute; inset: 0; image-rendering: pixelated; background: url("temas/pixel-fazenda/folhas1.png") 0 0 / 880px 1040px; animation: faz-cai 64s linear infinite; }
+  .aurora::after { content: ""; position: absolute; inset: 0; image-rendering: pixelated; background: url("temas/pixel-fazenda/folhas2.png") 300px 200px / 1100px 1300px; animation: faz-cai2 96s linear infinite; }
+  .aurora i { position: absolute; inset: auto; border-radius: 0; opacity: 1; filter: none; will-change: auto; transform: none; animation: none; background: none; }
+  .aurora i:nth-child(1) { inset: 0; width: auto; height: auto; background: radial-gradient(ellipse 75% 70% at 50% 46%, transparent 38%, rgb(4 12 6 / .82) 100%); }
+  .aurora i:nth-child(2) { left: 22px; bottom: 54px; top: auto; right: auto; width: 72px; height: 72px; image-rendering: pixelated; background: url("temas/pixel-fazenda/cogumelo.png") center / contain no-repeat; animation: faz-pula 3.4s steps(2) infinite; }
+  .aurora i:nth-child(3) { inset: 0; width: auto; height: auto; background: radial-gradient(ellipse 34vw 30vh at 78% 66%, rgb(150 150 40 / .2), transparent 70%), radial-gradient(ellipse 30vw 30vh at 30% 30%, rgb(90 170 80 / .14), transparent 70%); }
+
+  .topo { background: rgb(26 54 34 / .96); border: 1px solid #b5622e; box-shadow: 0 0 0 2px #2a1406, inset 0 0 0 2px #14301a, 0 6px 0 rgb(0 0 0 / .25); }
+  .marca-nome { background: none; -webkit-background-clip: border-box; background-clip: border-box; animation: none; color: #f2ead8; font-family: "Cascadia Mono", "Cascadia Code", Consolas, "Lucida Console", monospace; }
+  .seg { border: 1px solid #b5622e; background: rgb(12 28 16 / .5); }
+  .seg-pilula { background: #f2a83a; box-shadow: inset 0 -3px 0 #c8781e, inset 0 0 0 2px #ffd27a; border: 0; }
+  .seg button { color: #f2ead8; } .seg button.ativo { color: #2a1406; }
+  .busca input { background: rgb(14 30 18 / .85); border: 1px solid #b5622e; }
+  .busca input:focus { border-color: #f2b749; box-shadow: 0 0 0 1px #f2b749; }
+  .btn, .btn-icone { background: #1f4a2a; border: 1px solid #0e2412; color: #f2ead8; }
+  .btn:hover, .btn-icone:hover { border-color: #f2b749; }
+  .btn-brilho { background: #f2a83a; color: #2a1406; border: 1px solid #ffd27a; box-shadow: inset 0 -3px 0 #c8781e, 0 0 0 2px #2a1406; }
+  .hud-dica { color: #f2ead8; text-shadow: 0 0 6px rgb(0 0 0 / .8); }
+  .hud-zoom { background: rgb(26 54 34 / .96); border: 1px solid #b5622e; }
+  .hud-pct { color: #f2b749; }
+  .btn-quadro, .btn-cenas, .btn-uso, .btn-ferramentas { background: #1f4a2a; color: #f2ead8; border: 1px solid #0e2412; }
+  .aviso, .dlg, .ferramentas-menu, .menu-fio, .resultados { border: 1px solid #b5622e; }
+
+  .topo, .hud-zoom { border-style: solid; border-color: #b5622e #5fae3a; border-width: 5px 9px; border-radius: 0; box-shadow: 0 0 0 2px #2a1406, inset 0 0 0 2px #14301a, 0 6px 0 rgb(0 0 0 / .25); }
+  .hud-dica { background: rgb(26 54 34 / .96); border-style: solid; border-color: #b5622e #5fae3a; border-width: 5px 9px; box-shadow: 0 0 0 2px #2a1406; padding: 5px 12px; text-shadow: none; font-size: 11.5px; white-space: nowrap; }
+  .topo .btn, .topo .btn-icone, .btn-quadro, .btn-cenas, .btn-uso, .btn-ferramentas, .seg, .busca input { border-width: 2px; border-radius: 5px; box-shadow: inset 0 -2px 0 rgb(0 0 0 / .25); }
+  .marca-nome, .cab-nome, .tag, .rodape, .hud-pct { font-family: "Cascadia Mono", "Cascadia Code", Consolas, "Lucida Console", monospace; font-weight: 700; }
+  .seg button, .btn-quadro, .btn-cenas, .btn-uso, .btn-ferramentas { font-weight: 700; }
+  .seg-pilula { border-radius: 4px; }
+  .btn-quadro { background: #f2a83a; color: #2a1406; border-color: #2a1406; }
+
+  /* ---------------------------------------------------------------- cartões */
+  .cartao { --moldura: var(--bambu); --moldura-e: #2f6a1e; --retrato: url("temas/pixel-fazenda/ret-livre.png"); box-shadow: 0 0 0 2px #0e2010, 6px 8px 0 rgb(0 0 0 / .3); }
+  .cartao[data-papel="maestro"] { --moldura: #c8682a; --moldura-e: #7a3a12; --retrato: url("temas/pixel-fazenda/ret-maestro.png"); }
+  .cartao[data-papel="revisor"] { --retrato: url("temas/pixel-fazenda/ret-revisor.png"); }
+  .cartao[data-papel="redator"] { --retrato: url("temas/pixel-fazenda/ret-redator.png"); }
+  .cartao[data-papel="bibliotecario"] { --retrato: url("temas/pixel-fazenda/ret-bibliotecario.png"); }
+  .cartao:where(:has(.tag.agente)) { --retrato: url("temas/pixel-fazenda/ret-outro.png"); }
+  .cartao-fundo { border: 9px solid var(--moldura); border-radius: 0; background: rgb(46 78 56 / .93); box-shadow: inset 0 0 0 2px #0e2010, inset 0 0 0 4px rgb(255 255 255 / .04), inset 3px 3px 0 -1px var(--moldura-e); }
+  /* quadradinhos nos quatro cantos, como nós de bambu */
+  .cartao::after {
+    content: ""; position: absolute; inset: -8px; z-index: 2; pointer-events: none; background-repeat: no-repeat;
+    background-image: linear-gradient(#9be05a 0 0), linear-gradient(#9be05a 0 0), linear-gradient(#9be05a 0 0), linear-gradient(#9be05a 0 0), linear-gradient(#0e2010 0 0), linear-gradient(#0e2010 0 0), linear-gradient(#0e2010 0 0), linear-gradient(#0e2010 0 0);
+    background-size: 19px 19px, 19px 19px, 19px 19px, 19px 19px, 25px 25px, 25px 25px, 25px 25px, 25px 25px;
+    background-position: 3px 3px, calc(100% - 3px) 3px, 3px calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), 0 0, 100% 0, 0 100%, 100% 100%;
+  }
+  .cartao::before { content: ""; position: absolute; left: -34px; top: -62px; width: 108px; height: 108px; z-index: 4; pointer-events: none; image-rendering: pixelated; background: var(--retrato) center / contain no-repeat; filter: drop-shadow(2px 3px 0 rgb(0 0 0 / .35)); }
+  .cartao.ocupado::before { animation: faz-pula .7s steps(2) infinite; }
+  .cartao.encerrada::before { filter: grayscale(1) brightness(.6); }
+  .cartao.ocupado { box-shadow: 0 0 0 2px #0e2010, 0 0 0 5px #f2b749, 6px 8px 0 rgb(0 0 0 / .3); }
+  .cartao.atencao { box-shadow: 0 0 0 2px #0e2010, 0 0 0 5px #e07856, 6px 8px 0 rgb(0 0 0 / .3); }
+  .cartao.selecionado { box-shadow: 0 0 0 2px #0e2010, 0 0 0 5px #f2ead8, 6px 8px 0 rgb(0 0 0 / .3); }
+  .anel { display: none; }
+  .cab { border-bottom: 2px solid #0e2010; padding-left: 52px; }
+  .orbe { display: none; }
+  .cab-nome { color: #ffe27a; text-shadow: 1px 1px 0 #0e2010; }
+  .tag { border-radius: 4px; border: 2px solid #0e2010; background: #e9dcc0; color: #2a1406; padding: 0 6px; }
+  .tag.modelo, .tag.agente { background: #3a6ab8; color: #fff; border-color: #0e2010; }
+  .tag.maestro { background: #e07856; color: #2a1406; border-color: #0e2010; }
+  .estado.ocupado { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: #f2b749; }
+  .rodape { border-top: 2px solid #0e2010; color: #f2ead8; }
+  .modos { border: 2px solid #0e2010; border-radius: 4px; background: #14301a; }
+  .modos button.ativo { background: #f2a83a; color: #2a1406; border-radius: 2px; }
+  .conversa > * { --cor: #f2b749; }
+
+
+  .cab { height: 58px; gap: 8px; }
+  .cab-nome { font-size: 20px; max-width: 250px; flex: none; }
+  .cab .tag { font-size: 13px; padding: 3px 10px; flex: 0 1 auto; min-width: 5ch; overflow: hidden; text-overflow: ellipsis; }
+  .cab .tag.modelo { flex-shrink: 100000; }
+  .cab .modos, .cab .cab-btn { flex: none; }
+
+  .cab .chip-uso, .cab .estado { display: none; }
+  .cab .modos { margin-left: auto; }
+  .rodape .estado { display: flex; flex: none; margin-left: 0; font-size: inherit; }
+  .rodape .estado:empty { display: none; }
+  .rodape .acao { flex: 0 1 auto; min-width: 0; }
+  .rodape .chip-uso:not([hidden]) { display: inline-flex; flex: none; margin-left: auto; }
+  .rodape .chip-uso:not([hidden]) + .caixa { margin-left: 0; }
+  .conversa { font-size: 15.5px; }
+  .conv-vazio { font-size: 14.5px; }
+  .rodape { height: 32px; font-size: 13.5px; }
+  .cab { padding-left: 84px; }
+  /* ---------------------------------------------------------------- fios: corda tracejada */
+  .fio { filter: drop-shadow(2px 3px 0 #2a1406); }
+  .fio .halo { opacity: 0; }
+  .fio .linha { stroke: #f2b749; stroke-width: 7; stroke-linecap: butt; stroke-dasharray: 13 9; }
+  .fio .fluxo { stroke: #e07856; stroke-width: 7; stroke-linecap: butt; stroke-dasharray: 5 39; }
+  .fio.ativo .halo { opacity: 0; }
+  .fio.ativo .linha { stroke: #ffe27a; }
+  .fio.ativo .fluxo { stroke: #fff; stroke-width: 7; stroke-dasharray: 5 17; }
+  .fio.nascendo .linha { stroke-dasharray: 13 9; stroke-dashoffset: 0; animation: none; }
+  .fio:hover .linha { stroke-width: 8; }
+  .aviso, .dlg, .ferramentas-menu, .menu-fio, .resultados { border: 3px solid #b5622e; box-shadow: 0 0 0 2px #2a1406, 8px 10px 0 rgb(0 0 0 / .3); }
+
+  &[data-leve] .aurora { display: block; }
+  &[data-leve] .aurora::before, &[data-leve] .aurora::after, &[data-leve] .aurora i, &[data-leve] .cartao::before { animation: none; }
+}
+@keyframes faz-cai { to { background-position: -880px 2080px; } }
+@keyframes faz-cai2 { to { background-position: 1400px 2800px; } }
+@keyframes faz-pula { 50% { translate: 0 -3px; } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-tema="pixel-fazenda"] .aurora::before, :root[data-tema="pixel-fazenda"] .aurora::after, :root[data-tema="pixel-fazenda"] .aurora i, :root[data-tema="pixel-fazenda"] .cartao::before { animation: none !important; }
+}
+
+/* ---- imagens do Nathan (assets-todos/fazenda), como vieram: fazendeiro (mestre), programador, cogumelo, colheita, folhas de
+   outono, cartão de madeira, cerca (fio entre os cartões) e fio pontilhado (fio das automações). Não veio mascote do revisor nem
+   imagem de fundo: o revisor fica sem mascote e o gramado continua o de antes. O miolo do cartão é verde claro, então a tinta
+   dentro dele é escura. */
+:root[data-tema="pixel-fazenda"] {
+  --fio-imagem: url("temas/pixel-fazenda/corda.webp"); --fio-imagem-periodo: 23.68; --fio-imagem-altura: 46; --fio-imagem-fatias: 2;
+  --fio-auto-imagem: url("temas/pixel-fazenda/fio.webp"); --fio-auto-imagem-periodo: 13.59; --fio-auto-imagem-altura: 14; --fio-auto-imagem-fatias: 1;
+  .aurora::before { animation: none; image-rendering: auto; background: url("temas/pixel-fazenda/folha.webp") left 11vw top 15vh / 5vw auto no-repeat, url("temas/pixel-fazenda/folha.webp") right 23vw top 24vh / 3.4vw auto no-repeat, url("temas/pixel-fazenda/folha.webp") left 37vw bottom 11vh / 4vw auto no-repeat, url("temas/pixel-fazenda/folha.webp") right 7vw top 58vh / 4.4vw auto no-repeat; }
+  .aurora::after { animation: none; image-rendering: auto; inset: auto; right: 3vw; bottom: 8vh; width: 15vw; aspect-ratio: 852 / 583; background: url("temas/pixel-fazenda/colheita.webp") center / contain no-repeat; }
+  .aurora i:nth-child(2) { width: 84px; height: 92px; image-rendering: auto; background: url("temas/pixel-fazenda/cogumelo.webp") center / contain no-repeat; }
+  .cartao, .cartao:where(:has(.tag.agente)) { --retrato: url("temas/pixel-fazenda/programador.webp"); }
+  .cartao[data-papel="maestro"] { --retrato: url("temas/pixel-fazenda/fazendeiro.webp"); }
+  .cartao[data-papel="revisor"], .cartao[data-papel="redator"], .cartao[data-papel="bibliotecario"] { --retrato: none; }
+  .cartao {
+    --tinta: 20 40 16; --superficie: 196 224 180; --superficie-alta: 210 234 196; --poco: 150 190 140; --texto: #14230f; --texto-forte: #0a1606; --discreto: #1f3519; --apagado: #33502d;
+    --borda: rgb(20 50 16 / .3); --borda-forte: rgb(20 50 16 / .55); --codigo: #cfe6c4; --perigo: #9c1a2a; --ambar: #7a4406; --verde: #1f5a2a; --acento1: 122 68 6; --acento2: 30 70 130; --acento3: 150 60 30;
+    color: var(--texto); color-scheme: light;
+  }
+  .cartao, .cartao.ocupado, .cartao.atencao { box-shadow: none; padding: 21px 21px 19px; }
+  .cartao.selecionado { box-shadow: 0 0 0 3px #f2ead8; }
+  .conv-md a { color: #0a2a6e; }
+  .cartao :is(.conv-de b, .conv-selo) { color: color-mix(in srgb, var(--de) 16%, #0d0d0d); }
+  .cartao .conv-selo { border-color: color-mix(in srgb, var(--de) 50%, #0d0d0d); }
+  .cartao .conv-detalhe pre { color: var(--texto); }
+  .cartao-fundo { border: 0 solid transparent; border-radius: 0; background: none; box-shadow: none; border-image: url("temas/pixel-fazenda/cartao.webp") 118 118 118 118 fill / 49.5px 49.5px 49.5px 49.5px / 8.4px 8.4px 8.4px 8.4px stretch; filter: drop-shadow(5px 7px 0 rgb(0 0 0 / .3)); }
+  .cartao.ocupado .cartao-fundo { filter: drop-shadow(0 0 5px #ffd24a) drop-shadow(0 0 2px #ffd24a) drop-shadow(5px 7px 0 rgb(0 0 0 / .3)); }
+  .cartao.atencao .cartao-fundo { filter: drop-shadow(0 0 5px #ff6a3a) drop-shadow(0 0 2px #ff6a3a) drop-shadow(5px 7px 0 rgb(0 0 0 / .3)); }
+  .cartao::after { display: none; }
+  /* o mascote do papel de pé no canto de cima do cartão */
+  .cartao::before { left: -24px; top: -44px; width: 76px; height: 104px; image-rendering: auto; background: var(--retrato) center bottom / contain no-repeat; }
+  .cab { border-bottom-color: rgb(14 32 16 / .5); padding-left: 36px; padding-right: 6px; }
+  .cartao[data-papel="revisor"] .cab, .cartao[data-papel="redator"] .cab, .cartao[data-papel="bibliotecario"] .cab { padding-left: 10px; }
+  .cab-nome { color: #14230f; text-shadow: none; }
+  .modos button:not(.ativo) { color: #f2ead8; }
+  .cab-btn { color: #14230f; opacity: .85; }
+  .cartao.ocupado .cab-btn.olho, .cab-btn.olho:hover { color: #0a2a6e; opacity: 1; }
+  .estado, .estado.ocupado { color: #47200a; }
+  .rodape { border-top-color: rgb(14 32 16 / .5); color: #14230f; padding-left: 30px; padding-right: 28px; }
+  .conversa > * { --cor: #7a4406; }
+
+  .fio, .fio.ativo, .fio.revisao, .fio:hover { filter: none; }
+  .fio .linha, .fio.ativo .linha, .fio:hover .linha, .fio.revisao .linha { stroke: transparent; stroke-dasharray: none; animation: none; filter: none; }
+  .fio .fluxo, .fio.ativo .fluxo, .fio.revisao .fluxo, .fio.nascendo .fluxo, .fio:hover .fluxo { display: none; }
+  .fio .halo, .fio:hover .halo, .fio.revisao .halo { stroke: #000; opacity: 0; stroke-width: 46px; filter: blur(7px); }
+  .fio.ativo .halo { stroke: #000; opacity: 0.00; stroke-width: 54px; filter: blur(7px); }
+  .fio .alvo { stroke-width: 46px; }
+  /* a corda é pintada num quadro só (js/cordas.js): aqui vai só o quanto ela corre, em px por segundo (parada e em uso).
+     No modo leve e com "reduzir movimento" ela não corre. Em uso ou sob o mouse ela clareia (--fio-brilho, padrão 1.18). */
+  --fio-vel: 10; --fio-vel-ativo: 50;
+  &[data-leve] .fio .halo, &[data-leve] .fio .linha { filter: none; }
+}
+/* <<< tema pixel-fazenda */
+
+/* >>> tema neon-city-nathan */
+/* ---- imagens do Nathan (assets-todos/neon-city), como vieram: fundo de grade, cartão de neon, fio de circuito, nó dourado nas
+   pontas do fio, circuito ramificado saindo de trás do cartão, raio ao lado do cartão, chip no palco e o logo. */
+:root[data-tema="neon-city"] {
+  --fio-imagem: url("temas/neon-city-nathan/corda.webp"); --fio-imagem-periodo: 355.76; --fio-imagem-altura: 26; --fio-imagem-fatias: 27;
+  .cab .chip-uso { display: none; }
+  .rodape .acao { flex: 0 1 auto; min-width: 0; }
+  .rodape .chip-uso:not([hidden]) { display: inline-flex; flex: none; margin-left: auto; }
+  .rodape .chip-uso:not([hidden]) + .caixa { margin-left: 0; }
+  --fio-ponta: url("temas/neon-city-nathan/no.webp"); --fio-ponta-largura: 26; --fio-ponta-altura: 26;
+  .aurora { background: #01030c url("temas/neon-city-nathan/fundo.webp") center / cover no-repeat; }
+  /* o chip, grande e apagado, no canto de baixo do palco */
+  .aurora::before { inset: auto; left: -3vw; bottom: -5vh; width: 30vw; aspect-ratio: 746 / 724; opacity: .34; background: url("temas/neon-city-nathan/chip.webp") center / contain no-repeat; }
+  .grade { opacity: .45; }
+  .marca-icone { width: 38px; height: 34px; background: url("temas/neon-city-nathan/logo.webp") center / contain no-repeat; }
+  .marca-icone > * { display: none; }
+  .cartao, .cartao.ocupado { box-shadow: 0 24px 60px rgb(0 0 0 / .6); }
+  .cartao.selecionado { box-shadow: 0 0 0 2px #fff, 0 24px 60px rgb(0 0 0 / .6); }
+  .cartao-fundo { border: 0 solid transparent; border-radius: 0; background: none; box-shadow: none; border-image: url("temas/neon-city-nathan/cartao.webp") 150 160 150 150 fill / 99.5px 106.2px 99.5px 99.5px / 44.5px 50.4px 43.1px 44.5px stretch; }
+  .cartao.ocupado .cartao-fundo { filter: brightness(1.25) saturate(1.15); }
+  .cartao.atencao .cartao-fundo { filter: hue-rotate(60deg) brightness(1.25); }
+  /* o raio, ao lado do cartão: apagado em espera, aceso quando o agente trabalha */
+  .cartao::after {
+    inset: auto; right: 16px; top: -50px; width: 32px; height: 48px; z-index: 5; opacity: .5; filter: none;
+    background: url("temas/neon-city-nathan/raio.webp") center / contain no-repeat; transition: opacity .4s;
+  }
+  .cartao.ocupado::after { opacity: 1; animation: neon-pulso 1.6s ease-in-out infinite; }
+  /* o circuito ramificado saindo de trás do cartão, em cima à esquerda e embaixo à direita */
+  .cartao::before {
+    inset: -92px -70px -84px -118px; opacity: .8;
+    background: url("temas/neon-city-nathan/circuito.webp") left top / 300px auto no-repeat, url("temas/neon-city-nathan/circuito.webp") right bottom / 250px auto no-repeat;
+  }
+  .cab { border-bottom-color: transparent; padding-left: 28px; padding-right: 26px; }
+  .rodape { border-top-color: transparent; padding-left: 36px; padding-right: 36px; }
+
+  .fio, .fio.ativo, .fio.revisao, .fio:hover { filter: none; }
+  .fio .linha, .fio.ativo .linha, .fio:hover .linha, .fio.revisao .linha { stroke: transparent; stroke-dasharray: none; animation: none; filter: none; }
+  .fio .fluxo, .fio.ativo .fluxo, .fio.revisao .fluxo, .fio.nascendo .fluxo, .fio:hover .fluxo { display: none; }
+  .fio .halo, .fio:hover .halo, .fio.revisao .halo { stroke: #05d9e8; opacity: 0.12; stroke-width: 30px; filter: blur(7px); }
+  .fio.ativo .halo { stroke: #05d9e8; opacity: 0.29; stroke-width: 38px; filter: blur(7px); }
+  .fio .alvo { stroke-width: 30px; }
+  /* a corda é pintada num quadro só (js/cordas.js): aqui vai só o quanto ela corre, em px por segundo (parada e em uso).
+     No modo leve e com "reduzir movimento" ela não corre. Em uso ou sob o mouse ela clareia (--fio-brilho, padrão 1.18). */
+  --fio-vel: 40; --fio-vel-ativo: 200;
+  &[data-leve] .fio .halo, &[data-leve] .fio .linha { filter: none; }
+
+  &[data-leve] .cartao::after { animation: none; }
+  /* no modo leve o fundo do Nathan continua no palco (é uma imagem parada) */
+  &[data-leve] .aurora { display: block; }
+}
+/* <<< tema neon-city-nathan */
+
+/* >>> tema monstrinhos-nathan */
+/* ---- imagens do Nathan (assets-todos/pokemon), como vieram, SOMADAS ao que o tema já tinha: os bichos bravos continuam (em
+   cima do cartão e soltos no gramado) e entram o lagarto (Programador), a raposa (Revisor), o centro e o sapo (Maestro), a
+   tartaruga e o rato no gramado, as árvores e arbustos na beirada, o campo como fundo e a vinha como fio. */
+:root[data-tema="monstrinhos"] {
+  --fio-imagem: url("temas/monstrinhos-nathan/corda.webp"); --fio-imagem-periodo: 45.24; --fio-imagem-altura: 34; --fio-imagem-fatias: 3;
+  .cab .chip-uso { display: none; }
+  .rodape .acao { flex: 0 1 auto; min-width: 0; }
+  .rodape .chip-uso:not([hidden]) { display: inline-flex; flex: none; margin-left: auto; }
+  .rodape .chip-uso:not([hidden]) + .caixa { margin-left: 0; }
+  .conv-md a { color: #1b46c4; }
+  /* miolo claro: o nome do colega, o selo "pela linha" e o detalhe das ferramentas vinham em cor clara fixa */
+  :is(.conv-de b, .conv-selo) { color: color-mix(in srgb, var(--de) 38%, #0d0d0d); }
+  .conv-selo { border-color: color-mix(in srgb, var(--de) 50%, #0d0d0d); }
+  .conv-detalhe pre { color: var(--texto); }
+  .aurora {
+    image-rendering: auto; background-color: #a7d8a8; background-repeat: no-repeat;
+    background-image:
+      url("temas/monstrinhos-nathan/tartaruga.webp"), url("temas/monstrinhos-nathan/rato.webp"),
+      url("temas/monstrinhos-nathan/arvore.webp"), url("temas/monstrinhos-nathan/arvore.webp"), url("temas/monstrinhos-nathan/arbusto.webp"), url("temas/monstrinhos-nathan/arbusto.webp"), url("temas/monstrinhos-nathan/arbusto.webp"),
+      url("temas/monstrinhos-nathan/campo.webp");
+    background-position:
+      left 25% top 168px, left 42% top 112px,
+      left 10px top 40%, right 14px top 46%, left -18px top 62%, right -22px top 28%, left 30% top 70px,
+      center;
+    background-size:
+      82px auto, 96px auto,
+      92px auto, 92px auto, 104px auto, 104px auto, 84px auto,
+      cover;
+  }
+  .grade { background-image: none; }
+  .hud-dica { background: #acdaab; border: 2px solid var(--k); border-radius: 7px; padding: 3px 9px; }
+  /* o bicho do Nathan no canto de cima do cartão, como no modelo; o bicho bravo que já existia fica ao lado dele */
+  .cartao { --amigo: none; }
+  .cartao[data-papel="livre"] { --amigo: url("temas/monstrinhos-nathan/lagarto.webp"); }
+  .cartao[data-papel="revisor"] { --amigo: url("temas/monstrinhos-nathan/raposa.webp"); }
+  .cartao:is([data-papel="livre"], [data-papel="revisor"]) { --mon-x: 30px; --mon-balao: calc(var(--fw) + 8px); }
+  .cartao:is([data-papel="livre"], [data-papel="revisor"]) .cab { padding-left: 36px; }
+  .cab::before {
+    content: ""; position: absolute; left: -36px; bottom: 1px; width: 66px; height: 68px; pointer-events: none;
+    background: var(--amigo) center bottom / contain no-repeat; filter: drop-shadow(0 2px 0 rgb(11 23 16 / .25));
+  }
+  /* Maestro: o centro dentro do cartão e o sapo no canto de baixo */
+  .cartao[data-papel="maestro"] .corpo > .conversa::after {
+    content: ""; position: absolute; z-index: -1; right: 16px; bottom: 62px; width: min(190px, 34%); aspect-ratio: 542 / 367; pointer-events: none;
+    background: url("temas/monstrinhos-nathan/centro.webp") center bottom / contain no-repeat;
+  }
+  .cartao[data-papel="maestro"] .cartao-fundo::after {
+    content: ""; position: absolute; right: -54px; bottom: 26px; width: 62px; height: 68px;
+    background: url("temas/monstrinhos-nathan/sapo.webp") center bottom / contain no-repeat; filter: drop-shadow(0 3px 0 rgb(11 23 16 / .22));
+  }
+
+  .fio, .fio.ativo, .fio.revisao, .fio:hover { filter: none; }
+  .fio .linha, .fio.ativo .linha, .fio:hover .linha, .fio.revisao .linha { stroke: rgb(11 23 16 / .22); stroke-dasharray: none; animation: none; stroke-width: 24px; stroke-linecap: butt; transform: translate(3px, 6px); filter: blur(4px); }
+  .fio .fluxo, .fio.ativo .fluxo, .fio.revisao .fluxo, .fio.nascendo .fluxo, .fio:hover .fluxo { display: none; }
+  .fio .halo, .fio:hover .halo, .fio.revisao .halo { stroke: #0b1710; opacity: 0; stroke-width: 20px; filter: blur(7px); }
+  .fio.ativo .halo { stroke: #0b1710; opacity: 0.00; stroke-width: 28px; filter: blur(7px); }
+  .fio .alvo { stroke-width: 34px; }
+  /* a corda é pintada num quadro só (js/cordas.js): aqui vai só o quanto ela corre, em px por segundo (parada e em uso).
+     No modo leve e com "reduzir movimento" ela não corre. Em uso ou sob o mouse ela clareia (--fio-brilho, padrão 1.18). */
+  --fio-vel: 12; --fio-vel-ativo: 60;
+  &[data-leve] .fio .halo, &[data-leve] .fio .linha { filter: none; }
+
+  .fio .halo, .fio:hover .halo, .fio.revisao .halo, .fio.ativo .halo { filter: none; }
+}
+/* <<< tema monstrinhos-nathan */

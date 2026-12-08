@@ -10,6 +10,14 @@ export const PALETAS = {
   grafite: { bg: "#0c0d0f", sup: "#17181b", a1: "#a5b4fc", a2: "#94a3b8", a3: "#cbd5e1", tx: "#e5e7eb", resumo: "Sóbrio, quase sem cor" },
   claro: { bg: "#eef1f7", sup: "#ffffff", a1: "#6d5dfc", a2: "#0891b2", a3: "#c026d3", tx: "#0f172a", resumo: "Fundo claro para o dia (terminais seguem escuros)" },
   "alto-contraste": { bg: "#000000", sup: "#000000", a1: "#ffd600", a2: "#00e5ff", a3: "#ff6eff", tx: "#ffffff", resumo: "Preto e branco, bordas fortes, sem transparência" },
+  monstrinhos: { bg: "#a7d8a8", sup: "#c8eac4", a1: "#2f9e44", a2: "#3fb8c9", a3: "#f29ac0", tx: "#0e1f14", resumo: "Gramado em pixel art, com monstrinhos que soltam poderes e batalham" },
+  "neon-city": { bg: "#05030a", sup: "#0e1128", a1: "#ff2a6d", a2: "#05d9e8", a3: "#f9c80e", tx: "#eaf6ff", resumo: "Noite de neon: rosa e ciano no escuro, fios como circuito" },
+  "vice-80": { bg: "#12041f", sup: "#2a0e4a", a1: "#ff71ce", a2: "#01cdfe", a3: "#ffcc00", tx: "#fff3f8", resumo: "Pôr do sol dos anos 80: sol listrado, grade e palmeiras" },
+  "espaco": { bg: "#050510", sup: "#161822", a1: "#c51111", a2: "#38fedc", a3: "#ffe14a", tx: "#eef2ff", resumo: "Céu estrelado, astronautas nos cartões e fios como cabos de nave" },
+  "arcano": { bg: "#010a13", sup: "#08162a", a1: "#c8aa6e", a2: "#0ac8b9", a3: "#785a28", tx: "#f0e6d2", resumo: "Runas, engrenagens e cristais, com moldura dourada nos cartões" },
+  "souls": { bg: "#0a0908", sup: "#20170f", a1: "#c9a227", a2: "#8a7a5b", a3: "#5c6b5a", tx: "#e8ddc9", resumo: "Masmorra à luz de vela: pergaminho, madeira e corda dourada" },
+  "bosque": { bg: "#0e1f1a", sup: "#22463f", a1: "#7fbf5a", a2: "#6ec6e8", a3: "#f2d16b", tx: "#eef7ea", resumo: "Floresta em aquarela com vaga-lumes e fios de cipó" },
+  "pixel-fazenda": { bg: "#1d2b1f", sup: "#1c3622", a1: "#7ec850", a2: "#f2b749", a3: "#e07856", tx: "#f2ead8", resumo: "Gramado em pixel art com folhas de outono caindo" },
 };
 
 /** Troca o tema na hora (com transição suave) e guarda para a próxima abertura. */
@@ -24,10 +32,25 @@ export function aplicarTema(tema, { salvar = false } = {}) {
   return null;
 }
 
+/** Modo leve: tira o que pesa para desenhar (fundo animado, brilhos, desfoques). Só visual: está tudo no leve.css. */
+export function aplicarLeve(sim) {
+  if (sim) document.documentElement.dataset.leve = "1";
+  else delete document.documentElement.dataset.leve;
+  try { sim ? localStorage.setItem("engram.leve", "1") : localStorage.removeItem("engram.leve"); } catch { /* sem armazenamento */ }
+  app.leve = !!sim;
+}
+
 export function miniatura(id) {
   const p = PALETAS[id] || PALETAS.aurora;
-  return el("div", { class: "tema-mini", style: { "--bg": p.bg, "--sup": p.sup, "--a1": p.a1, "--a2": p.a2, "--a3": p.a3, "--tx": p.tx } },
+  const mini = el("div", { class: "tema-mini foto", style: { "--bg": p.bg, "--sup": p.sup, "--a1": p.a1, "--a2": p.a2, "--a3": p.a3, "--tx": p.tx } },
     el("i", { class: "m-barra" }), el("i", { class: "m-cartao um" }), el("i", { class: "m-cartao dois" }), el("i", { class: "m-fio" }), el("i", { class: "m-brilho" }));
+  // a demonstração é uma foto do palco de verdade neste tema (temas/miniaturas). Tema sem foto: fica o desenho com as cores dele.
+  const foto = document.createElement("img");
+  foto.alt = ""; foto.draggable = false; foto.decoding = "async";
+  foto.onerror = () => { foto.remove(); mini.classList.remove("foto"); };
+  foto.src = `temas/miniaturas/${id}.webp`;
+  mini.append(foto);
+  return mini;
 }
 
 export class PainelAparencia {
@@ -134,7 +157,7 @@ export class PainelGeral {
     const maxJ = num(c.max_janelas, 1, 64), maxM = num(c.max_mensagens_par_10min, 5, 300), maxA = num(c.max_arquivo_mb, 1, 2000);
     const contexto = el("textarea", { rows: 6, placeholder: "Texto que entra no prompt de todas as janelas: o mapa dos sistemas da empresa, regras da casa, quem cuida do quê…" });
     contexto.value = c.contexto || "";
-    let atualizar = c.atualizar_sozinho, pensamento = c.pensamento_no_palco !== false, diario = c.diario_no_cerebro !== false;
+    let atualizar = c.atualizar_sozinho, pensamento = c.pensamento_no_palco !== false, diario = c.diario_no_cerebro !== false, leve = !!c.modo_leve;
     const salvar = async () => {
       // o valor da variável do token vai para o servidor: endereço ou variável novos pedem confirmação
       const url = cerUrl.value.trim(), token = cerToken.value.trim();
@@ -145,12 +168,13 @@ export class PainelGeral {
       }
       const corpo = {
         pasta_trabalho: pasta.value, max_janelas: maxJ.value, max_mensagens_par_10min: maxM.value, max_arquivo_mb: maxA.value,
-        contexto: contexto.value, atualizar_sozinho: atualizar, pensamento_no_palco: pensamento, diario_no_cerebro: diario,
+        contexto: contexto.value, atualizar_sozinho: atualizar, pensamento_no_palco: pensamento, diario_no_cerebro: diario, modo_leve: leve,
         // as duas configurações vão juntas: salvar uma não apaga a outra
         cerebro: { pasta: cerPasta.value, url: cerUrl.value, token_env: cerToken.value, ca: cerCa.value, pasta_remota: cerRemota.value, servidor: cerServidor.value },
       };
       try {
         const r = await api("/api/config", { json: corpo });
+        aplicarLeve(leve);
         if (r.aviso) avisar({ texto: `Salvo, mas: ${r.aviso}`, cor: "#ffc857", tempo: 9000 });
         else avisar({ texto: "Ajustes salvos", cor: "#4ade9f" });
         await this.carregar();
@@ -173,6 +197,9 @@ export class PainelGeral {
           el("span", {}, "Mostrar o código sendo escrito em cima do cartão ", el("small", { text: "(a bolha some sozinha; clicar nela abre o Visualizar trabalho)" }))),
         el("label", { class: "aj-opcao" }, (() => { const i = el("input", { type: "checkbox", checked: diario, onchange: e => { diario = e.target.checked; } }); return el("span", { class: "chave" }, i, el("span")); })(),
           el("span", {}, "Anotar delegações e devolutivas no cérebro ", el("small", { text: "(uma linha por tarefa na nota do dia, sessoes/diario-AAAA-MM-DD; só o assunto e um resumo curto, sem dado pessoal)" })))),
+      el("section", { class: "aj-grupo" }, el("h3", { text: "Desempenho" }),
+        el("label", { class: "aj-opcao" }, (() => { const i = el("input", { type: "checkbox", checked: leve, onchange: e => { leve = e.target.checked; } }); return el("span", { class: "chave" }, i, el("span")); })(),
+          el("span", {}, "Modo leve ", el("small", { text: "(para computador mais fraco: sem o fundo animado, os brilhos e os desfoques; muda só a aparência, os agentes funcionam igual)" })))),
       el("section", { class: "aj-grupo" }, el("h3", { text: "Contexto para todos os agentes" }), el("div", { class: "aj-campo" }, contexto)),
       el("section", { class: "aj-grupo" }, el("h3", { text: "Atualização" }), this.blocoAtualizacao(),
         el("label", { class: "aj-opcao" }, (() => { const i = el("input", { type: "checkbox", checked: atualizar, onchange: e => { atualizar = e.target.checked; } }); return el("span", { class: "chave" }, i, el("span")); })(),

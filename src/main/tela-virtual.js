@@ -14,12 +14,22 @@ class TelaVirtual {
   redimensionar(colunas, linhas) {
     try { this.t.resize(colunas, linhas); } catch { /* ignora */ }
   }
+  /**
+   * As últimas `linhas` linhas com texto (as em branco do fim não contam). Lê de baixo para cima e para assim
+   * que tem o que foi pedido: o vigia chama isto várias vezes por segundo para cada agente, e percorrer o
+   * histórico inteiro (até 3000 linhas) a cada chamada pesava no processo principal.
+   */
   texto(linhas) {
+    if (!(linhas > 0)) linhas = Infinity; // sem número, a tela inteira (como sempre foi)
     const b = this.t.buffer.active;
-    const todas = [];
-    for (let i = 0; i < b.length; i++) todas.push(b.getLine(i)?.translateToString(true) ?? '');
-    while (todas.length && !todas[todas.length - 1].trim()) todas.pop();
-    return todas.slice(-linhas).join('\n');
+    const ler = i => b.getLine(i)?.translateToString(true) ?? '';
+    let i = b.length - 1;
+    let ultima = '';
+    for (; i >= 0; i--) { ultima = ler(i); if (ultima.trim()) break; }
+    if (i < 0) return '';
+    const saida = [ultima];
+    for (i--; i >= 0 && saida.length < linhas; i--) saida.push(ler(i));
+    return saida.reverse().join('\n');
   }
 }
 

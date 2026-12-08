@@ -120,7 +120,15 @@ O botão **Ajustes**, no topo, abre cinco abas: Geral, Aparência, Contas, MCPs 
 
 ### Aparência
 
-- **Seis temas:** Aurora (o original), Oceano, Brasa, Grafite, Claro e Alto contraste.
+- **Seis temas de cor:** Aurora (o original), Oceano, Brasa, Grafite, Claro e Alto contraste.
+- **Oito temas ilustrados:** Monstrinhos, Neon City, Vice 80, Espaço, Cristal Arcano, Terras Sombrias,
+  Bosque Encantado e Fazenda Pixel. As imagens ficam em `src/tela/temas/<tema>/` e o CSS de cada um
+  num bloco `:root[data-tema="..."]` do `app.css`.
+- **Miniaturas:** a tela de temas mostra uma foto real do palco em cada tema
+  (`src/tela/temas/miniaturas/`).
+- **Modo leve** (Ajustes > Geral, desligado por padrão): tira fundo animado, brilhos e desfoques,
+  para computador fraco. Só muda o visual.
+- **Medidor de tokens:** fica no rodapé da janela do agente, à direita, em todos os temas.
 - **Troca:** muda na hora, com transição, e fica salvo. A cor dos botões de janela do Windows
   acompanha o tema.
 - **Como funciona:**

@@ -191,7 +191,7 @@ async function iniciarNucleo() {
     return r.canceled ? null : r.filePaths[0];
   };
   const definirTema = tema => {
-    const t = config.TEMAS[tema] || config.TEMAS.aurora;
+    const t = (Object.hasOwn(config.TEMAS, String(tema)) && config.TEMAS[tema]) || config.TEMAS.aurora;
     if (!janela || janela.isDestroyed()) return;
     janela.setBackgroundColor(t.fundo);
     try { janela.setTitleBarOverlay({ color: t.fundo, symbolColor: t.simbolos, height: 40 }); } catch { /* sem barra */ }
@@ -267,7 +267,7 @@ function registrarIpc() {
 }
 
 function temaInicial() {
-  try { return config.TEMAS[config.carregar().tema] || config.TEMAS.aurora; } catch { return config.TEMAS.aurora; }
+  try { const t = config.carregar().tema; return (Object.hasOwn(config.TEMAS, String(t)) && config.TEMAS[t]) || config.TEMAS.aurora; } catch { return config.TEMAS.aurora; }
 }
 
 function criarJanela() {

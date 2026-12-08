@@ -29,6 +29,7 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
     sinc: estadoSinc,
     max_janelas: cfg.max_janelas,
     tema: cfg.tema,
+    modo_leve: !!cfg.modo_leve,
     temas: Object.entries(require('./config').TEMAS).map(([id, t]) => ({ id, nome: t.nome })),
     padrao_agente: cfg.padrao_agente || null,
     padrao_modelo: cfg.padrao_modelo ?? null,
@@ -297,7 +298,7 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
   rota('POST', '/api/skills/:nome/abrir-pasta', erro400(p => { require('electron').shell.openPath(skills.caminho(p.nome)); return { ok: true }; }));
 
   // ---------------------------------------------------------------- geral, tema e primeiro uso
-  const CAMPOS_GERAIS = ['pasta_trabalho', 'max_janelas', 'max_mensagens_par_10min', 'max_arquivo_mb', 'contexto', 'atualizar_sozinho', 'padrao_agente', 'padrao_modelo', 'pensamento_no_palco', 'diario_no_cerebro'];
+  const CAMPOS_GERAIS = ['pasta_trabalho', 'max_janelas', 'max_mensagens_par_10min', 'max_arquivo_mb', 'contexto', 'atualizar_sozinho', 'padrao_agente', 'padrao_modelo', 'pensamento_no_palco', 'diario_no_cerebro', 'modo_leve'];
   // o cérebro: as duas configurações (pasta e servidor) ficam guardadas, e a fonte em uso troca na hora
   rota('GET', '/api/cerebro/fonte', () => trocaCerebro.estado());
   rota('POST', '/api/cerebro/fonte', erro400(async (_, b) => trocaCerebro.trocar(String(b.fonte || ''))));
@@ -306,6 +307,7 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
     atualizar_sozinho: cfg.atualizar_sozinho !== false,
     pensamento_no_palco: cfg.pensamento_no_palco !== false,
     diario_no_cerebro: cfg.diario_no_cerebro !== false, // ligado por padrão
+    modo_leve: !!cfg.modo_leve, // desligado por padrão
     cerebro: { ...cfg.cerebro, fonte: cerebro.fonte.tipo }, cerebro_pendente: false,
     cerebro_fonte_ativa: cerebro.fonte.tipo, cerebro_servidor: trocaCerebro.estado().servidor, dados: caminhos.dados, versao,
   }));
@@ -330,6 +332,7 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
     if (b.atualizar_sozinho !== undefined) parcial.atualizar_sozinho = !!b.atualizar_sozinho;
     if (b.pensamento_no_palco !== undefined) parcial.pensamento_no_palco = !!b.pensamento_no_palco;
     if (b.diario_no_cerebro !== undefined) parcial.diario_no_cerebro = !!b.diario_no_cerebro;
+    if (b.modo_leve !== undefined) parcial.modo_leve = !!b.modo_leve;
     if (b.padrao_agente !== undefined) { exigir(!b.padrao_agente || provedores.adaptador(b.padrao_agente), 400, 'agente desconhecido'); parcial.padrao_agente = b.padrao_agente || null; }
     if (b.padrao_modelo !== undefined) parcial.padrao_modelo = String(b.padrao_modelo || '');
     // o cérebro é conferido antes de gravar qualquer coisa: um erro de preenchimento nele não deixa metade gravada
@@ -342,7 +345,8 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
     return { ok: true, reiniciar: false, cerebro: b.cerebro ? { ...cfg.cerebro, fonte: cerebro.fonte.tipo } : null, aviso: r?.aviso || null };
   }));
   rota('POST', '/api/tema', erro400((_, b) => {
-    exigir(require('./config').TEMAS[b.tema], 400, 'tema desconhecido');
+    // hasOwn: "constructor" e "__proto__" existem em todo objeto e passavam por tema
+    exigir(typeof b.tema === 'string' && Object.hasOwn(require('./config').TEMAS, b.tema), 400, 'tema desconhecido');
     cfg.tema = b.tema;
     salvarConfig({ tema: b.tema });
     definirTema(b.tema);

@@ -103,6 +103,8 @@ class Skills {
   }
 
   remover(nome) {
+    // sem isto, apagar uma skill que não existe respondia "ok"
+    if (!fs.existsSync(this.caminho(nome)) && !Object.hasOwn(this.estado || {}, nome)) throw Object.assign(new Error('skill não encontrada'), { status: 404 });
     fs.rmSync(this.caminho(nome), { recursive: true, force: true });
     delete this.estado[nome];
     this.gravarEstado();

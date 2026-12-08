@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS notas (
 CREATE TABLE IF NOT EXISTS ligacoes (origem TEXT NOT NULL, destino TEXT NOT NULL, tipo TEXT NOT NULL, PRIMARY KEY (origem, destino, tipo));
 CREATE INDEX IF NOT EXISTS ligacoes_destino ON ligacoes(destino);
 CREATE VIRTUAL TABLE IF NOT EXISTS notas_fts USING fts5(id, titulo, corpo, tokenize = 'unicode61 remove_diacritics 2');
+CREATE TABLE IF NOT EXISTS busca_linhas (id TEXT PRIMARY KEY, linha INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sessoes (
   id TEXT PRIMARY KEY, nome TEXT NOT NULL, provedor TEXT NOT NULL DEFAULT 'claude', modelo TEXT NOT NULL,
   papel TEXT NOT NULL, pasta TEXT NOT NULL, criada TEXT NOT NULL, encerrada TEXT, estado TEXT NOT NULL,
@@ -61,7 +62,22 @@ function haMinutos(min) {
 function abrir(caminho) {
   const db = new DatabaseSync(caminho);
   db.exec('PRAGMA journal_mode=WAL');
+  // com WAL, "NORMAL" não corrompe o banco e deixa de esperar o disco a cada gravação (o app grava o tempo todo: eventos,
+  // posições, mensagens). Num disco lento cada espera dessas travava o app por um instante. O risco é perder as últimas
+  // gravações se a luz cair, nunca o banco.
+  db.exec('PRAGMA synchronous=NORMAL');
   db.exec(ESQUEMA);
+  // busca: a linha de cada nota no índice fica anotada (busca_linhas), para tirar uma nota da busca sem varrer a busca
+  // inteira. Banco de versão antiga (ou qualquer desencontro): refaz o índice da busca a partir das notas, uma vez.
+  const conta = t => db.prepare(`SELECT count(*) AS n FROM ${t}`).get().n;
+  const nNotas = conta('notas');
+  if (conta('busca_linhas') !== nNotas || conta('notas_fts') !== nNotas) {
+    transacao(db, () => {
+      db.exec('DELETE FROM notas_fts; DELETE FROM busca_linhas;');
+      db.exec('INSERT INTO notas_fts (id, titulo, corpo) SELECT id, titulo, corpo FROM notas');
+      db.exec('INSERT INTO busca_linhas (id, linha) SELECT id, rowid FROM notas_fts');
+    });
+  }
   // colunas que chegaram depois (bancos antigos não têm)
   const colunas = new Set(db.prepare("PRAGMA table_info('sessoes')").all().map(c => c.name));
   if (!colunas.has('externo')) db.exec('ALTER TABLE sessoes ADD COLUMN externo TEXT'); // id da conversa no CLI (Codex)

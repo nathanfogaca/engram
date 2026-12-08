@@ -150,7 +150,7 @@ class Trabalho {
 
   info(sessao) {
     const s = this.janelas.cerebro.sessao(sessao);
-    if (!s) throw new Error('sessão não encontrada');
+    if (!s) throw Object.assign(new Error('sessão não encontrada'), { status: 404 });
     const j = this.janelas.ativas.get(sessao);
     return { id: s.id, nome: s.nome, provedor: s.provedor, modelo: s.modelo, papel: s.papel, pasta: this.pastaDe(sessao), estado: j ? j.estado : 'encerrada', viva: !!j, ganchos: (s.provedor || 'claude') === 'claude' };
   }

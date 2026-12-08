@@ -220,8 +220,9 @@ export class Automacoes {
   }
 
   tracar(a, alvo) {
-    const { d } = this.palco.curva(this.caixa(a), alvo);
-    for (const p of [a.fio.halo, a.fio.linha, a.fio.fluxo, a.fio.alvo]) p.setAttribute("d", d);
+    const curva = this.palco.curva(this.caixa(a), alvo);
+    for (const p of [a.fio.halo, a.fio.linha, a.fio.fluxo, a.fio.alvo]) p.setAttribute("d", curva.d);
+    this.palco.trancarFio(a.fio, curva);
   }
 
   /** Um cartão de agente mexeu, nasceu ou saiu: as linhas das automações acompanham. */

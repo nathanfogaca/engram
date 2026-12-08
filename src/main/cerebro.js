@@ -57,20 +57,30 @@ class Cerebro {
     // progresso de tempos em tempos, para a constelação ir crescendo em vez de ficar vazia até o fim
     const aLer = [...remotos.entries()].sort().filter(([rel, assinatura]) => forcar || locais.get(rel) !== assinatura);
     let lidas = 0, ultimoAviso = Date.now();
-    for (const [rel, assinatura] of aLer) {
-      let texto;
-      try { texto = await fonte.ler(rel); } catch (e) {
-        erros.push(`${rel}: ${e.message}`);
-        // releitura inteira com erro nesta nota: ela perde a assinatura e a próxima sincronização relê só ela
-        if (forcar && this.fonte === fonte) this.q('UPDATE notas SET modificado = NULL WHERE caminho = ?').run(rel);
-        continue;
-      }
+    // a pasta deste computador lê várias notas de uma vez e grava o lote numa transação só (gravar uma por uma espera o
+    // disco a cada nota); o servidor entrega uma nota por chamada, então segue uma por uma
+    const LOTE = fonte.tipo === 'pasta' ? 40 : 1;
+    for (let i = 0; i < aLer.length; i += LOTE) {
+      const lote = aLer.slice(i, i + LOTE);
+      const lidos = await Promise.all(lote.map(([rel]) => fonte.ler(rel).then(texto => ({ texto }), erro => ({ erro }))));
       if (this.fonte !== fonte) return cancelada();
-      const problema = this.gravarNota(interpretar(rel, texto), assinatura);
-      if (problema) erros.push(problema);
-      else if (locais.has(rel)) alteradas++;
-      else novas++;
-      lidas++;
+      transacao(this.db, () => {
+        lote.forEach(([rel, assinatura], k) => {
+          const { texto, erro } = lidos[k];
+          if (erro) {
+            erros.push(`${rel}: ${erro.message}`);
+            // releitura inteira com erro nesta nota: ela perde a assinatura e a próxima sincronização relê só ela
+            if (forcar) this.q('UPDATE notas SET modificado = NULL WHERE caminho = ?').run(rel);
+            return;
+          }
+          let problema;
+          try { problema = this.protegido(() => this.gravar(interpretar(rel, texto), assinatura)); } catch (e) { problema = `${rel}: ${e.message}`; }
+          if (problema) erros.push(problema);
+          else if (locais.has(rel)) alteradas++;
+          else novas++;
+          lidas++;
+        });
+      });
       if (aLer.length >= 10 && Date.now() - ultimoAviso > 1500) {
         ultimoAviso = Date.now();
         try { this.aoProgresso?.({ lidas, total: aLer.length }); } catch { /* segue */ }
@@ -88,7 +98,8 @@ class Cerebro {
       if (this.fonte !== fonte) return null; // a fonte trocou enquanto lia: a nota era da outra
       let assinatura = null;
       if (fonte.tipo === 'pasta' && fonte.pasta) {
-        try { assinatura = String(Math.floor(fs.statSync(path.join(fonte.pasta, rel)).mtimeMs)); } catch { /* segue */ }
+        // a mesma assinatura que a listagem da pasta dá (tamanho:data), senão a próxima sincronização relê a nota à toa
+        try { const st = fs.statSync(path.join(fonte.pasta, rel)); assinatura = `${st.size}:${Math.floor(st.mtimeMs)}`; } catch { /* segue */ }
       }
       return this.gravarNota(interpretar(rel, texto), assinatura);
     } catch (e) {
@@ -97,19 +108,30 @@ class Cerebro {
   }
 
   gravarNota(nota, assinatura) {
-    return transacao(this.db, () => {
-      const dono = this.q('SELECT caminho FROM notas WHERE id = ?').get(nota.id);
-      if (dono && dono.caminho !== nota.caminho) return `${nota.caminho}: o id "${nota.id}" já é de ${dono.caminho}; renomeie um dos dois`;
-      this.apagarNota(nota.caminho);
-      this.q('INSERT INTO notas VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(
-        nota.id, nota.caminho, nota.tipo, nota.titulo,
-        nota.meta.sistema == null ? null : String(nota.meta.sistema),
-        nota.meta.situacao == null ? null : String(nota.meta.situacao),
-        JSON.stringify(nota.meta), nota.corpo, nota.erro, null, assinatura, agora());
-      for (const [destino, tipo] of nota.ligacoes) this.q('INSERT OR IGNORE INTO ligacoes VALUES (?,?,?)').run(nota.id, destino, tipo);
-      this.q('INSERT INTO notas_fts (id, titulo, corpo) VALUES (?,?,?)').run(nota.id, nota.titulo, nota.corpo);
-      return null;
-    });
+    return transacao(this.db, () => this.gravar(nota, assinatura));
+  }
+
+  /** Grava uma nota. Quem chama já está dentro de uma transação. Devolve o problema (texto) ou null. */
+  gravar(nota, assinatura) {
+    const dono = this.q('SELECT caminho FROM notas WHERE id = ?').get(nota.id);
+    if (dono && dono.caminho !== nota.caminho) return `${nota.caminho}: o id "${nota.id}" já é de ${dono.caminho}; renomeie um dos dois`;
+    this.apagarNota(nota.caminho);
+    this.q('INSERT INTO notas VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(
+      nota.id, nota.caminho, nota.tipo, nota.titulo,
+      nota.meta.sistema == null ? null : String(nota.meta.sistema),
+      nota.meta.situacao == null ? null : String(nota.meta.situacao),
+      JSON.stringify(nota.meta), nota.corpo, nota.erro, null, assinatura, agora());
+    for (const [destino, tipo] of nota.ligacoes) this.q('INSERT OR IGNORE INTO ligacoes VALUES (?,?,?)').run(nota.id, destino, tipo);
+    const r = this.q('INSERT INTO notas_fts (id, titulo, corpo) VALUES (?,?,?)').run(nota.id, nota.titulo, nota.corpo);
+    this.q('INSERT OR REPLACE INTO busca_linhas (id, linha) VALUES (?, ?)').run(nota.id, Number(r.lastInsertRowid));
+    return null;
+  }
+
+  /** Dentro de uma transação: se fn falhar, desfaz só o que ela escreveu e o resto do lote segue. */
+  protegido(fn) {
+    this.db.exec('SAVEPOINT uma_nota');
+    try { const r = fn(); this.db.exec('RELEASE uma_nota'); return r; }
+    catch (e) { this.db.exec('ROLLBACK TO uma_nota; RELEASE uma_nota'); throw e; }
   }
 
   apagarNota(caminho) {
@@ -117,7 +139,13 @@ class Cerebro {
     if (!linha) return;
     this.q('DELETE FROM notas WHERE id = ?').run(linha.id);
     this.q('DELETE FROM ligacoes WHERE origem = ?').run(linha.id);
-    this.q('DELETE FROM notas_fts WHERE id = ?').run(linha.id);
+    // na busca, apagar pelo id varre a busca inteira (com 3 mil notas, sincronizar levava mais de meio minuto): a linha da
+    // nota fica anotada e sai direto por ela
+    const naBusca = this.q('SELECT linha FROM busca_linhas WHERE id = ?').get(linha.id);
+    if (naBusca) {
+      this.q('DELETE FROM notas_fts WHERE rowid = ?').run(naBusca.linha);
+      this.q('DELETE FROM busca_linhas WHERE id = ?').run(linha.id);
+    } else this.q('DELETE FROM notas_fts WHERE id = ?').run(linha.id);
   }
 
   // ---------------------------------------------------------------- o índice de cada fonte
@@ -153,10 +181,11 @@ class Cerebro {
         this.q('INSERT INTO ligacoes_guardadas (fonte, origem, destino, tipo) SELECT ?, origem, destino, tipo FROM ligacoes').run(de);
         this.q('INSERT OR REPLACE INTO estado VALUES (?, ?)').run(`ultima_sincronizacao:${de}`, estado('ultima_sincronizacao'));
       }
-      this.db.exec('DELETE FROM notas; DELETE FROM ligacoes; DELETE FROM notas_fts;');
+      this.db.exec('DELETE FROM notas; DELETE FROM ligacoes; DELETE FROM notas_fts; DELETE FROM busca_linhas;');
       this.q(`INSERT INTO notas (${COLUNAS_NOTA}) SELECT ${COLUNAS_NOTA} FROM notas_guardadas WHERE fonte = ?`).run(para);
       this.q('INSERT INTO ligacoes (origem, destino, tipo) SELECT origem, destino, tipo FROM ligacoes_guardadas WHERE fonte = ?').run(para);
       this.db.exec('INSERT INTO notas_fts (id, titulo, corpo) SELECT id, titulo, corpo FROM notas');
+      this.db.exec('INSERT INTO busca_linhas (id, linha) SELECT id, rowid FROM notas_fts');
       this.q('INSERT OR REPLACE INTO estado VALUES (?, ?)').run('ultima_sincronizacao', estado(`ultima_sincronizacao:${para}`));
       this.q("INSERT OR REPLACE INTO estado VALUES ('indice_fonte', ?)").run(para);
     });
@@ -200,9 +229,29 @@ class Cerebro {
     return base;
   }
 
+  /**
+   * Busca por texto que o índice não guarda (emoji e outros símbolos, que ele trata como separador): procura ao pé da
+   * letra no título e no corpo. Mais lenta que o índice, mas só roda quando a busca não tem nenhuma letra ou número.
+   */
+  buscarAoPe(consulta, limite = 30) {
+    const texto = String(consulta).trim();
+    if (!texto || texto.length > 200) return [];
+    const curinga = `%${texto.replace(/[\\%_]/g, c => '\\' + c)}%`;
+    try {
+      return this.q("SELECT id, tipo, titulo, corpo FROM notas WHERE titulo LIKE ? ESCAPE '\\' OR corpo LIKE ? ESCAPE '\\' ORDER BY titulo LIKE ? ESCAPE '\\' DESC, titulo LIMIT ?")
+        .all(curinga, curinga, curinga, limite).map(n => {
+          const fonte = n.titulo.includes(texto) ? n.titulo : n.corpo, i = Math.max(0, fonte.indexOf(texto));
+          const antes = fonte.slice(Math.max(0, i - 40), i), depois = fonte.slice(i + texto.length, i + texto.length + 60);
+          return { id: n.id, tipo: n.tipo, titulo: n.titulo, trecho: `${i > 40 ? '…' : ''}${antes}\u0001${texto}\u0002${depois}${i + texto.length + 60 < fonte.length ? '…' : ''}`.replace(/\s+/g, ' ') };
+        });
+    } catch {
+      return [];
+    }
+  }
+
   buscar(consulta, limite = 30) {
     const termos = String(consulta).match(/[\p{L}\p{N}_]+/gu) || [];
-    if (!termos.length) return [];
+    if (!termos.length) return this.buscarAoPe(consulta, limite);
     const expressao = termos.slice(0, 12).map(t => `"${t.replace(/"/g, '')}"*`).join(' ');
     try {
       return this.q("SELECT f.id, n.tipo, n.titulo, snippet(notas_fts, -1, char(1), char(2), '…', 16) AS trecho FROM notas_fts f JOIN notas n ON n.id = f.id WHERE notas_fts MATCH ? ORDER BY bm25(notas_fts, 6.0, 3.0, 1.0) LIMIT ?")

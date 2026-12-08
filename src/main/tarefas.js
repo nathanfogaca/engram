@@ -120,7 +120,7 @@ class Tarefas {
   /** O maestro (pela ferramenta) ou a pessoa (na tela) marca a tarefa como entregue. */
   entregar(n, quem = 'pessoa') {
     const t = this.pegar(Number(n));
-    if (!t) throw new Error(`não há tarefa ${n}`);
+    if (!t) throw Object.assign(new Error(`não há tarefa ${n}`), { status: 404 });
     if (t.estado === 'entregue') return this.paraTela(t);
     this.q("UPDATE tarefas SET estado = 'entregue', entregue = ?, marcou = ? WHERE n = ?").run(agora(), quem, t.n);
     this.avisarMudou(t.n, { acao: 'entregue' });
@@ -149,7 +149,7 @@ class Tarefas {
   /** A devolutiva inteira (a mensagem que fechou a tarefa), para o "ver tudo" da tela. */
   devolutivaInteira(n) {
     const t = this.pegar(Number(n));
-    if (!t) throw new Error(`não há tarefa ${n}`);
+    if (!t) throw Object.assign(new Error(`não há tarefa ${n}`), { status: 404 });
     const m = t.devolutiva_n ? this.db.prepare('SELECT texto FROM mensagens WHERE n = ?').get(t.devolutiva_n) : null;
     const pedido = t.mensagem ? this.db.prepare('SELECT texto FROM mensagens WHERE n = ?').get(t.mensagem) : null;
     return { ...this.paraTela(t), devolutiva_inteira: m ? corpoDe(m.texto) : t.devolutiva, pedido: pedido ? corpoDe(pedido.texto) : t.assunto };

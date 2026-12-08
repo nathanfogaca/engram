@@ -10,6 +10,8 @@ import { Conversa } from "./conversa.js";
 import { Setores } from "./setores.js";
 import { Automacoes } from "./automacoes.js";
 import { textoChipUso, semMedidor, NOTA_CUSTO } from "./uso.js";
+import { trancar, ladrilhar, estiloDoFio } from "./tranca.js";
+import { Cordas } from "./cordas.js";
 
 const TAM = { w: 700, h: 470 };
 const ROTULO = {
@@ -26,6 +28,7 @@ export class Palco {
     this.grade = $("#grade");
     this.gFios = $("#fios-g");
     this.gPart = $("#particulas");
+    this.gCima = $("#fios-cima-g"); // o que fica por cima da corda dos fios: o selo de revisão (e as partículas)
     this.gGrad = $("#gradientes");
     this.camada = $("#cartoes");
     this.camadaLemb = $("#lembrancas");
@@ -33,7 +36,12 @@ export class Palco {
     this.cartoes = new Map();
     this.chips = new Map(); // id do agente → tarefa em aberto dele (o Quadro preenche)
     this.fios = new Map();
+    this.empurrao = 1;
     this.pendentes = new Map(); // ligações que chegaram antes de um dos cartões: desenhadas quando ele nascer
+    // o tema pode pedir fio trançado (ver tranca.js): quando o tema troca, os fios são desenhados de novo
+    this.estiloFio = null;
+    this.cordas = new Cordas(this); // a corda por imagem de todos os fios, pintada num quadro só
+    new MutationObserver(() => { this.estiloFio = null; this.redesenharFios(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema", "data-leve"] });
     this.brilhos = new Set();
     this.topo = 10;
     this.n = 1; // o palco que está na tela (1 a 3); criações mandam este número
@@ -65,15 +73,28 @@ export class Palco {
     for (const b of document.querySelectorAll("[data-novo]")) b.onclick = () => this.aoNovo?.(b.dataset.novo);
   }
 
-  // Camada acelerada só durante o gesto: no fim o navegador redesenha nítido na escala nova.
-  movendo() {
-    this.mundo.classList.add("movendo");
+  // Camada acelerada ("will-change") só enquanto o ZOOM muda pelo gesto: assim o navegador não redesenha tudo a cada
+  // passo da roda, e no fim redesenha nítido na escala nova. Em arrasto ela não ajuda (a escala não muda) e em movimento
+  // animado atrapalha. O porquê: tudo o que o navegador desenha com ela ligada fica guardado no tamanho 100%, e só volta
+  // ao tamanho da tela quando a escala muda de novo. Com o palco afastado (26%, por exemplo) isso é 15 vezes mais ponto
+  // para pintar a cada repintura: os fios caíam para 23 quadros por segundo e ficavam assim até o próximo zoom.
+  movendo(zoom = false) {
+    if (zoom) this.mundo.classList.add("movendo");
     clearTimeout(this.timerMovendo);
-    this.timerMovendo = setTimeout(() => this.mundo.classList.remove("movendo"), 220);
+    this.timerMovendo = setTimeout(() => {
+      if (this.mundo.classList.contains("movendo")) {
+        this.mundo.classList.remove("movendo");
+        // um empurrão invisível na escala (0,002%), no mesmo quadro em que a camada sai: é a mudança de escala que faz o
+        // navegador refazer no tamanho certo o que ele desenhou durante o gesto
+        this.empurrao = this.empurrao === 1 ? 1.00002 : 1;
+        this.aplicar();
+      }
+      this.cordas.assentar();
+    }, 220);
   }
 
-  agendar() {
-    this.movendo();
+  agendar(zoom = false) {
+    this.movendo(zoom);
     if (this.quadro) return;
     this.quadro = requestAnimationFrame(() => { this.quadro = 0; this.aplicar(); });
   }
@@ -81,16 +102,27 @@ export class Palco {
   aplicar(animado = false) {
     const { x, y, z } = this.v;
     if (animado && !movimentoReduzido) {
-      this.mundo.classList.add("animando", "movendo");
+      // movimento animado vai sem a camada acelerada: a transição já diz ao navegador a escala de chegada
+      clearTimeout(this.timerMovendo);
+      this.mundo.classList.remove("movendo");
+      this.mundo.classList.add("animando");
       clearTimeout(this.timerAnim);
-      this.timerAnim = setTimeout(() => this.mundo.classList.remove("animando", "movendo"), 760);
+      this.timerAnim = setTimeout(() => this.mundo.classList.remove("animando"), 760);
     }
-    this.mundo.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${z})`;
+    // posição em ponto inteiro da tela: com meio ponto de diferença de um quadro para o outro (touchpad, tela com escala
+    // de 125%) o navegador redesenha tudo a cada quadro do arrasto para manter a letra nítida
+    const dpr = devicePixelRatio || 1, px = Math.round(x * dpr) / dpr, py = Math.round(y * dpr) / dpr;
+    this.mundo.style.transform = `translate3d(${px}px, ${py}px, 0) scale(${z * this.empurrao})`;
     this.grade.style.setProperty("--gs", `${28 * z}px`);
     this.grade.style.setProperty("--gx", `${x}px`);
     this.grade.style.setProperty("--gy", `${y}px`);
-    $("#zoom-pct").textContent = `${Math.round(z * 100)}%`;
+    // só quando muda, e trocando o texto do nó que já existe: tirar e pôr um nó a cada quadro do arrasto custa um
+    // recálculo de estilo da página inteira
+    const pct = `${Math.round(z * 100)}%`;
+    if (pct !== this.pct) { this.pct = pct; const e = $("#zoom-pct"); if (e.firstChild?.nodeType === 3) e.firstChild.nodeValue = pct; else e.textContent = pct; }
     this.setores?.aoCamera(z);
+    this.cordas.aoVer(animado, this.vistaAntes);
+    this.vistaAntes = { x, y, z };
   }
 
   telaParaMundo(x, y) {
@@ -116,7 +148,7 @@ export class Palco {
     this.v.y = cy - (cy - this.v.y) * k;
     this.v.z = z;
     if (animado) this.aplicar(true);
-    else this.agendar();
+    else this.agendar(true);
   }
 
   zoomCentro(fator) {
@@ -268,7 +300,7 @@ export class Palco {
     cancelAnimationFrame(this.quadroVoo);
     for (const c of this.cartoes.values()) { this.esconderBolha(c); c.ws?.fechar(); c.term?.dispose(); c.el.remove(); }
     this.cartoes.clear();
-    for (const f of this.fios.values()) { f.g.remove(); f.grad.remove(); }
+    for (const f of this.fios.values()) { f.g.remove(); f.gCima.remove(); f.grad.remove(); }
     this.fios.clear();
     this.pendentes.clear();
     this.camadaLemb.replaceChildren();
@@ -305,9 +337,13 @@ export class Palco {
     };
     const maestro = info.papel === "maestro";
     c.elNome = el("span", { class: "cab-nome", text: info.nome, title: info.nome });
+    // o estado e o medidor de tokens existem em dobro: no cabeçalho e no rodapé. O tema escolhe qual aparece (app.css):
+    // nos temas de cabeçalho grande não sobra lugar em cima, então eles mostram os do rodapé.
     c.elEstado = el("span", { class: "estado" });
+    c.elEstadoPe = el("span", { class: "estado" });
     c.elUso = el("button", { class: "chip-uso", hidden: true, type: "button" });
-    c.elUso.onclick = e => { e.stopPropagation(); this.aoUso?.(c.id); };
+    c.elUsoPe = el("button", { class: "chip-uso", hidden: true, type: "button" });
+    for (const b of [c.elUso, c.elUsoPe]) b.onclick = e => { e.stopPropagation(); this.aoUso?.(c.id); };
     c.btnConversa = el("button", { class: "ativo", text: "Conversa", title: "Texto legível (não gasta token)" });
     c.btnTerminal = el("button", { text: "Terminal", title: `O terminal de verdade do ${info.agente || "agente"}` });
     const btnLer = el("button", { class: "cab-btn", title: "Abrir no leitor grande", text: "⤢" });
@@ -315,9 +351,9 @@ export class Palco {
     const btnFechar = el("button", { class: "cab-btn fechar", title: "Encerrar a janela", text: "×" });
     const cab = el("header", { class: "cab" },
       el("span", { class: "orbe" }), c.elNome,
-      el("span", { class: `tag${maestro ? " maestro" : ""}`, text: maestro ? "♛ Maestro" : nomePapel(info.papel) }),
+      el("span", { class: `tag${maestro ? " maestro" : ""}`, text: maestro ? "♛ Maestro" : nomePapel(info.papel), title: maestro ? "Maestro" : nomePapel(info.papel) }),
       info.provedor && info.provedor !== "claude" ? el("span", { class: "tag agente", text: info.agente || info.provedor }) : null,
-      el("span", { class: "tag modelo", text: info.nome_modelo || nomeModelo(info.modelo) }),
+      el("span", { class: "tag modelo", text: info.nome_modelo || nomeModelo(info.modelo), title: info.nome_modelo || nomeModelo(info.modelo) }),
       c.elUso, c.elEstado,
       el("div", { class: "modos" }, c.btnConversa, c.btnTerminal),
       btnTrabalho, btnLer, btnFechar);
@@ -330,12 +366,12 @@ export class Palco {
     const portas = ["d", "e", "c", "b"].map(lado =>
       el("span", { class: `porta ${lado}`, "data-lado": lado, title: "Arraste até outro agente para ligar" }));
     const redim = el("span", { class: "redim", title: "Redimensionar" });
-    c.el = el("div", { class: "cartao", "data-id": info.id, style: { "--cor": cor } },
+    c.el = el("div", { class: "cartao", "data-id": info.id, "data-papel": info.papel || "", style: { "--cor": cor } },
       el("div", { class: "anel" }, el("i")),
       el("div", { class: "cartao-fundo" }),
       cab, c.elChip,
       el("div", { class: "corpo" }, c.conv.el, c.elTerm),
-      el("div", { class: "rodape" }, c.elAcao, c.elCaixa),
+      el("div", { class: "rodape" }, c.elEstadoPe, c.elAcao, c.elUsoPe, c.elCaixa),
       ...portas, redim);
     c.el.addEventListener("animationend", ev => { if (ev.animationName === "surgir") c.el.style.animation = "none"; });
     this.camada.append(c.el);
@@ -419,16 +455,21 @@ export class Palco {
   pintarUso(c, pulsar = false) {
     const t = textoChipUso(c.info);
     const sem = !t && semMedidor(c.info);
-    c.elUso.hidden = !t && !sem;
+    c.elUso.hidden = c.elUsoPe.hidden = !t && !sem;
     if (!t && !sem) return;
     const texto = sem ? "sem medidor" : t;
-    c.elUso.classList.toggle("sem", sem);
-    c.elUso.style.setProperty("--uc", c.cor);
-    c.elUso.title = sem ? "Este agente ainda não grava a conversa num arquivo que o Engram lê" : `Tokens da conversa (entrada ↓ e saída ↑). Clique para ver o painel de uso.
+    for (const b of [c.elUso, c.elUsoPe]) this.pintarChipUso(c, b, texto, sem, pulsar);
+  }
+
+  pintarChipUso(c, chip, texto, sem, pulsar) {
+    chip.classList.toggle("sem", sem);
+    chip.style.setProperty("--uc", c.cor);
+    chip.title = sem ? "Este agente ainda não grava a conversa num arquivo que o Engram lê" : `Tokens da conversa (entrada ↓ e saída ↑). Clique para ver o painel de uso.
 ${NOTA_CUSTO}`;
-    if (c.elUso.textContent !== texto) {
-      c.elUso.textContent = texto;
-      if (pulsar && !movimentoReduzido) { c.elUso.classList.remove("pulsa"); void c.elUso.offsetWidth; c.elUso.classList.add("pulsa"); }
+    if (chip.textContent !== texto) {
+      chip.textContent = texto;
+      // o pulso só no que está à vista: medir a largura de um escondido não custa nada, mas animar à toa custa
+      if (pulsar && !movimentoReduzido && chip.offsetParent) { chip.classList.remove("pulsa"); void chip.offsetWidth; chip.classList.add("pulsa"); }
     }
   }
 
@@ -443,12 +484,14 @@ ${NOTA_CUSTO}`;
     c.elTerm.hidden = modo !== "terminal";
     if (modo === "terminal") {
       if (!c.term) this.criarTerminal(c);
+      else this.ligarGl(c);
       if (c.viva && !c.ws) this.conectarTerm(c);
       requestAnimationFrame(() => { this.ajustarTerm(c); c.term.focus(); });
     } else {
       // terminal escondido não precisa receber nada: corta o WebSocket e o custo de desenhar
       c.ws?.fechar();
       c.ws = null;
+      this.soltarGl(c);
       c.conv.atualizar();
       setTimeout(() => c.conv.focar(), 50);
     }
@@ -532,8 +575,10 @@ ${NOTA_CUSTO}`;
     const ocupado = OCUPADO.has(estado), atencao = ATENCAO.has(estado);
     c.el.classList.toggle("ocupado", ocupado);
     c.el.classList.toggle("atencao", atencao);
-    c.elEstado.className = `estado${ocupado ? " ocupado" : atencao ? " atencao" : ""}`;
-    c.elEstado.textContent = ROTULO[estado] || estado || "";
+    for (const e of [c.elEstado, c.elEstadoPe]) {
+      e.className = `estado${ocupado ? " ocupado" : atencao ? " atencao" : ""}`;
+      e.textContent = ROTULO[estado] || estado || "";
+    }
     c.conv.estado(estado);
   }
 
@@ -646,16 +691,29 @@ ${NOTA_CUSTO}`;
     const fit = new FitAddon.FitAddon();
     term.loadAddon(fit);
     term.open(c.elTerm);
-    try {
-      // desenho por GPU: muito mais leve que o padrão (DOM) com o claude atualizando a tela
-      const gl = new WebglAddon.WebglAddon();
-      gl.onContextLoss(() => gl.dispose());
-      term.loadAddon(gl);
-    } catch { /* sem WebGL: fica no padrão */ }
     c.term = term;
+    this.ligarGl(c);
     c.fit = fit;
     term.onData(d => this.enviarTerm(c, { t: "in", d }));
     term.onResize(({ cols, rows }) => this.enviarTerm(c, { t: "tam", c: cols, l: rows }));
+  }
+
+  /** Desenho do terminal por GPU: muito mais leve que o padrão (DOM) com o claude atualizando a tela.
+   *  O navegador só aguenta 16 desses ao mesmo tempo, então o cartão só segura o dele enquanto mostra o terminal. */
+  ligarGl(c) {
+    if (c.gl || !c.term) return;
+    try {
+      const gl = new WebglAddon.WebglAddon();
+      gl.onContextLoss(() => { if (c.gl === gl) c.gl = null; gl.dispose(); });
+      c.term.loadAddon(gl);
+      c.gl = gl;
+    } catch { c.gl = null; /* sem WebGL: fica no padrão */ }
+  }
+
+  soltarGl(c) {
+    const gl = c.gl;
+    c.gl = null;
+    try { gl?.dispose(); } catch { /* já tinha ido embora */ }
   }
 
   conectarTerm(c) {
@@ -709,14 +767,17 @@ ${NOTA_CUSTO}`;
       alvo: svg("path", { class: "alvo" }),
       selo: svg("g", { class: "selo-revisao" }),
       g: svg("g", { class: `fio${nascendo && !movimentoReduzido ? " nascendo" : ""}` }),
+      gCima: svg("g", { class: "fio fio-cima" }), // só o selo, numa camada acima da corda
       revisa: null,
     };
     const fundo = svg("rect", { x: -38, y: -11, width: 76, height: 22, rx: 11 });
     const rotulo = svg("text", { x: 0, y: 4, "text-anchor": "middle" });
     rotulo.textContent = "✓ revisão";
     f.selo.append(fundo, rotulo);
-    f.g.append(f.halo, f.linha, f.fluxo, f.alvo, f.selo);
+    f.g.append(f.halo, f.linha, f.fluxo, f.alvo);
+    f.gCima.append(f.selo);
     this.gFios.append(f.g);
+    this.gCima.append(f.gCima);
     f.alvo.addEventListener("click", e => this.menuFio(f, e));
     this.fios.set(k, f);
     this.desenharFio(f);
@@ -741,7 +802,8 @@ ${NOTA_CUSTO}`;
     if (!f) return;
     this.fios.delete(f.k);
     f.g.classList.add("morrendo");
-    setTimeout(() => { f.g.remove(); f.grad.remove(); }, 470);
+    f.gCima.classList.add("morrendo");
+    setTimeout(() => { f.g.remove(); f.gCima.remove(); f.grad.remove(); }, 470);
   }
 
   curva(A, B) {
@@ -756,15 +818,16 @@ ${NOTA_CUSTO}`;
     const k = limitar(Math.hypot(pb.x - pa.x, pb.y - pa.y) * 0.45, 50, 320);
     return {
       d: `M ${pa.x} ${pa.y} C ${pa.x + na[0] * k} ${pa.y + na[1] * k}, ${pb.x + nb[0] * k} ${pb.y + nb[1] * k}, ${pb.x} ${pb.y}`,
-      pa, pb,
+      pa, pb, c1: { x: pa.x + na[0] * k, y: pa.y + na[1] * k }, c2: { x: pb.x + nb[0] * k, y: pb.y + nb[1] * k },
     };
   }
 
   desenharFio(f) {
     const A = this.cartoes.get(f.a), B = this.cartoes.get(f.b);
     if (!A || !B) return;
-    const { d, pa, pb } = this.curva(A, B);
+    const curva = this.curva(A, B), { d, pa, pb } = curva;
     for (const p of [f.halo, f.linha, f.fluxo, f.alvo]) p.setAttribute("d", d);
+    this.trancarFio(f, curva);
     f.grad.setAttribute("x1", pa.x); f.grad.setAttribute("y1", pa.y);
     f.grad.setAttribute("x2", pb.x); f.grad.setAttribute("y2", pb.y);
     f.s1.setAttribute("stop-color", A.cor);
@@ -777,6 +840,41 @@ ${NOTA_CUSTO}`;
     }
   }
 
+  /**
+   * Se o tema pede fio de corda (ver tranca.js), põe a corda por cima da linha do fio `f` (que tem halo, linha e fluxo); se não
+   * pede, tira. Com imagem, repete o trecho da corda ao longo da curva; sem imagem, desenha a trança perna por perna (as que
+   * passam por baixo num grupo, as que passam por cima em outro, desenhado depois).
+   */
+  trancarFio(f, curva) {
+    const geral = this.estiloFio || (this.estiloFio = estiloDoFio());
+    // fio de automação usa a corda própria dele, se o tema tiver
+    const estilo = geral.auto && f.g.classList.contains("auto-fio") ? { ...geral, ...geral.auto } : geral;
+    const tipo = estilo.imagem ? "imagem" : estilo.pernas ? "tranca" : "";
+    if (f.tranca && (f.tranca.tipo !== tipo || (f.tranca.imagem || "") !== estilo.imagem)) { f.tranca.g?.remove(); this.cordas.tirar(f); f.tranca = null; }
+    if (!tipo) return;
+    if (tipo === "imagem") {
+      // a curva é coberta por fatias (um trecho da corda dividido em `fatias` pedaços), para a corda acompanhar a curva sem
+      // dentes; quem pinta é o quadro das cordas (cordas.js), não um elemento por fatia
+      if (!f.tranca) f.tranca = { tipo, imagem: estilo.imagem };
+      this.cordas.por(f, estilo, curva, ladrilhar(curva.pa, curva.c1, curva.c2, curva.pb, estilo.periodo / estilo.fatias));
+      return;
+    }
+    if (!f.tranca) {
+      const camada = nome => {
+        const g = svg("g", { class: nome }), tracos = ["tr-borda", "tr-corpo", "tr-brilho"].map(k => svg("path", { class: k }));
+        g.append(...tracos);
+        return { g, tracos };
+      };
+      const t = { tipo, g: svg("g", { class: "tranca" }), baixo: camada("tr-baixo"), cima: camada("tr-cima") };
+      t.g.append(t.baixo.g, t.cima.g);
+      f.linha.after(t.g);
+      f.tranca = t;
+    }
+    const d = trancar(curva.pa, curva.c1, curva.c2, curva.pb, estilo);
+    for (const p of f.tranca.baixo.tracos) p.setAttribute("d", d.baixo);
+    for (const p of f.tranca.cima.tracos) p.setAttribute("d", d.cima);
+  }
+
   /** A ligação a-b passa a ter revisão (revisa = a ponta que revisa) ou deixa de ter (null). */
   marcarRevisao(a, b, revisa) {
     const f = this.fios.get(this.chave(a, b));
@@ -787,6 +885,7 @@ ${NOTA_CUSTO}`;
     }
     f.revisa = revisa || null;
     f.g.classList.toggle("revisao", !!f.revisa);
+    f.gCima.classList.toggle("revisao", !!f.revisa);
     // o fluxo corre na direção de quem revisa
     f.g.classList.toggle("para-a", f.revisa === f.a);
     this.desenharFio(f);

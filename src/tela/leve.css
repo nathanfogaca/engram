@@ -1,0 +1,44 @@
+/* Modo leve (Ajustes > Geral > Desempenho): a mesma tela sem o que pesa para desenhar em computador fraco.
+   Só aparência. Tudo aqui vale apenas com <html data-leve="1"> e este arquivo é o último a carregar.
+   O que sai: o que anima sem parar com o app parado (obriga a tela a redesenhar 60 vezes por segundo),
+   os desfoques atrás dos painéis e as sombras largas dos cartões. O que fica: os avisos que duram um
+   instante (a mensagem correndo na linha, o flash do cartão) e o sinal de "precisa de você". */
+
+/* ------------------------------------------------------------------ fundo e topo */
+:root[data-leve] .aurora { display: none; }
+:root[data-leve] .marca-giro, :root[data-leve] .marca-nucleo, :root[data-leve] .marca-nome { animation: none; }
+:root[data-leve] .btn-brilho::after { animation: none; }
+:root[data-leve] .sinc:not(.rodando) .sinc-ponto { animation: none; }
+
+/* ------------------------------------------------------------------ desfoques atrás dos painéis */
+/* o desfoque é refeito a cada quadro em que algo muda atrás do painel; sem ele, o fundo fica mais fechado */
+:root[data-leve] { --vidro: rgb(var(--superficie) / .94); }
+:root[data-leve] *, :root[data-leve] *::before, :root[data-leve] *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+:root[data-leve] .dlg::backdrop { backdrop-filter: none; }
+:root[data-leve] .topo { background: rgb(var(--superficie) / .95); }
+:root[data-leve] .fim-janela { background: rgb(var(--superficie) / .84); }
+
+/* ------------------------------------------------------------------ linhas entre os agentes */
+/* os pontinhos param de correr com a linha em repouso; quando passa uma mensagem (.ativo) correm como sempre */
+:root[data-leve] .fio:not(.ativo) .fluxo { animation: none; }
+:root[data-leve] .fio.nascendo:not(.ativo) .fluxo { animation: aparecer .4s .8s forwards; }
+:root[data-leve] .fio.auto-fio:not(.nascendo):not(.ativo) .linha { animation: none; }
+
+/* ------------------------------------------------------------------ cartões */
+/* sombra curta no lugar do brilho largo, na mesma ordem do app.css e do setores.css (o estado mais forte por último) */
+:root[data-leve] .cartao { box-shadow: 0 0 0 1px color-mix(in srgb, var(--cor) 30%, transparent), 0 10px 26px rgba(0, 0, 0, .5); }
+:root[data-leve] .cartao.ocupado { box-shadow: 0 0 0 2px color-mix(in srgb, var(--cor) 70%, transparent), 0 10px 26px rgba(0, 0, 0, .5); }
+:root[data-leve] .cartao.atencao { box-shadow: 0 0 0 2px rgba(255, 200, 87, .85), 0 10px 26px rgba(0, 0, 0, .5); }
+:root[data-leve] .cartao.alvo-ligacao { box-shadow: 0 0 0 3px var(--cor), 0 10px 26px rgba(0, 0, 0, .5); }
+:root[data-leve] .cartao.soltando { box-shadow: 0 0 0 3px var(--cor), 0 10px 26px rgba(0, 0, 0, .5); }
+:root[data-leve] .cartao.selecionado { box-shadow: 0 0 0 2px rgb(var(--acento2)), 0 10px 26px rgba(0, 0, 0, .5); }
+/* trabalhando: o anel fica aceso sem girar, e a bolinha respira (só opacidade e tamanho, que a placa de vídeo resolve
+   sozinha) em vez de pulsar o brilho; "precisa de você" continua girando, porque é para chamar a atenção */
+:root[data-leve] .cartao.ocupado .anel i { animation: none; will-change: auto; }
+:root[data-leve] .cartao.ocupado .orbe, :root[data-leve] .leitor-aba.ocupado .orbe { animation: respirar 1.6s ease-in-out infinite; }
+:root[data-leve] .cartao.atencao .orbe { animation: respirar .7s ease-in-out infinite; }
+:root[data-leve] .estado.ocupado { animation: none; }
+:root[data-leve] .cartao.ocupado .cab-btn.olho { animation: none; }
+
+/* ------------------------------------------------------------------ palco vazio */
+:root[data-leve] .hero h1, :root[data-leve] .hero-orbe i, :root[data-leve] .hero-orbe::after { animation: none; }
