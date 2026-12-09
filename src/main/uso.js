@@ -176,7 +176,8 @@ class Uso {
     for (const [id, e] of this.sessoes) {
       const mapa = planos[e.provedor];
       if (!mapa) continue;
-      const nome = nomeDe(id) || 'janela removida';
+      // a renovação do time renomeia a antiga para "<nome>-antigo" e cria a nova com o nome original: é a mesma janela
+      const nome = (nomeDe(id) || 'janela removida').replace(/-antigo\d*$/i, '');
       const t = vazio();
       for (const [dia, v] of e.dias) if (dia >= corte && dia <= diaDe(agora)) somar(t, v);
       if (!t.respostas) continue;
