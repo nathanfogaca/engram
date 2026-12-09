@@ -33,11 +33,16 @@ function ferramentas(janelas) {
       inputSchema: objeto({ caminho: { type: 'string', description: 'caminho completo do arquivo' }, nome: { type: 'string', description: 'nome com que ele aparece (opcional)' } }, ['caminho']) },
     { name: 'fluxos', description: 'Mostra os fluxos do projeto (a vista Fluxos do Engram, no estilo do n8n): cada funcionalidade em blocos (tela, rota, tratamento, banco...) com ids e arquivos. Veja antes de marcar ou desenhar.', inputSchema: objeto({}), annotations: { readOnlyHint: true } },
     { name: 'fluxo_desenhar', description: 'Desenha (ou completa) um fluxo do projeto na vista Fluxos do Engram, em blocos ligados no estilo do n8n. Use para mostrar à pessoa o plano de uma funcionalidade antes de construir, ou para registrar uma que você mapeou. Bloco sem arquivos aparece como previsto (tracejado). Mesmo id = mesmo bloco: dá para completar depois.',
-      inputSchema: objeto({ fluxo: { type: 'object', description: '{ id (opcional), nome, blocos, ligacoes }', properties: {
-        id: { type: 'string' }, nome: { type: 'string' },
-        blocos: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, tipo: { type: 'string', enum: ['tela', 'componente', 'rota', 'servico', 'banco', 'fila', 'ia', 'externo', 'evento', 'arquivo'] }, titulo: { type: 'string' }, detalhe: { type: 'string' }, arquivos: { type: 'array', items: { type: 'string' } } }, required: ['id', 'tipo', 'titulo'] } },
-        ligacoes: { type: 'array', items: { type: 'object', properties: { de: { type: 'string' }, para: { type: 'string' }, rotulo: { type: 'string' } }, required: ['de', 'para'] } },
-      }, required: ['nome', 'blocos'] } }, ['fluxo']) },
+      // schema RASO de propósito: alguns provedores (OpenCode e os modelos atrás dele) recusam schema com mais de 10 níveis de aninhamento,
+      // e o MCP do time vai inteiro a cada janela. Por isso nome, blocos e ligacoes ficam no topo (não dentro de um "fluxo"), os arquivos de
+      // cada bloco vão numa string separada por vírgula e o tipo do bloco é texto (o Engram troca o desconhecido por "servico").
+      inputSchema: objeto({
+        nome: { type: 'string', description: 'nome do fluxo' }, id: { type: 'string', description: 'id do fluxo (opcional; o mesmo id completa o fluxo)' },
+        blocos: { type: 'array', description: 'os blocos do fluxo', items: { type: 'object', properties: {
+          id: { type: 'string' }, tipo: { type: 'string', description: 'um de: tela, componente, rota, servico, banco, fila, ia, externo, evento, arquivo' },
+          titulo: { type: 'string' }, detalhe: { type: 'string' }, arquivos: { type: 'string', description: 'caminhos relativos à pasta do projeto, separados por vírgula (vazio = bloco previsto)' } }, required: ['id', 'tipo', 'titulo'] } },
+        ligacoes: { type: 'array', description: 'setas entre blocos', items: { type: 'object', properties: { de: { type: 'string' }, para: { type: 'string' }, rotulo: { type: 'string' } }, required: ['de', 'para'] } },
+      }, ['nome', 'blocos']) },
     { name: 'fluxo_marcar', description: 'Marca na vista Fluxos do Engram o bloco em que você está mexendo (trabalhando), que terminou (feito) ou que deu problema (falhou): a pessoa vê o bloco acender com o seu nome. Mande também os arquivos que você criou ou mudou nele (caminhos relativos à pasta do projeto).',
       inputSchema: objeto({ fluxo: { type: 'string', description: 'id do fluxo (veja em fluxos)' }, bloco: { type: 'string', description: 'id do bloco' }, estado: { type: 'string', enum: ['trabalhando', 'feito', 'falhou'] }, arquivos: { type: 'array', items: { type: 'string' } } }, ['fluxo', 'bloco', 'estado']) },
     { name: 'criar_agente', description: `Só para o maestro. Abre uma janela nova no seu palco, já ligada a você, e opcionalmente já manda a primeira tarefa. Modelo leve para tarefa simples, forte para análise difícil. Sem "agente", usa o mesmo agente (CLI) que você. O número máximo de janelas abertas é o que a pessoa escolheu em Ajustes e soma todos os palcos (o equipe mostra quantas estão abertas e o limite). Agentes e modelos disponíveis: ${opcoes}.`,
@@ -98,7 +103,7 @@ function ferramentas(janelas) {
           id: { type: 'string', description: 'nome curto (letras, números, - e _); o mesmo de um existente atualiza' },
           nome: { type: 'string' }, endereco: { type: 'string', description: 'https://.../mcp' },
           cabecalhos: { type: 'object', description: '{ "Nome": "valor" }; valor de chave só como ${VARIAVEL}; vazio tira o cabeçalho', additionalProperties: { type: 'string' } },
-          agentes: { type: 'array', items: { type: 'string', enum: ['todos', 'claude', 'codex', 'antigravity', 'opencode'] } },
+          agentes: { type: 'array', description: 'quais agentes recebem este MCP: todos, claude, codex, antigravity, opencode', items: { type: 'string' } },
           liberar: { type: 'boolean', description: 'true: as ferramentas dele rodam sem pedir permissão' },
           ativo: { type: 'boolean' },
         }, required: ['id'], additionalProperties: false },
@@ -120,6 +125,13 @@ function ferramentas(janelas) {
         }, required: ['nome'], additionalProperties: false } },
       }, ['motivo', 'campos']) },
   ];
+}
+
+/** O fluxo do pedido: no formato raso (nome, blocos e ligacoes no topo; arquivos em string) ou no antigo ({ fluxo: {...} }). Os arquivos viram lista. */
+function fluxoDoPedido(a) {
+  const f = a.fluxo && typeof a.fluxo === 'object' ? a.fluxo : { id: a.id, nome: a.nome, blocos: a.blocos, ligacoes: a.ligacoes };
+  const arquivos = v => (Array.isArray(v) ? v : String(v || '').split(/[,;\n]/)).map(x => String(x).trim()).filter(Boolean);
+  return { ...f, blocos: (Array.isArray(f.blocos) ? f.blocos : []).map(b => (b && typeof b === 'object' ? { ...b, arquivos: arquivos(b.arquivos) } : b)) };
 }
 
 const texto = (t, erro = false) => ({ content: [{ type: 'text', text: t }], isError: erro });
@@ -147,7 +159,7 @@ async function tratar(janelas, sessao, m) {
         case 'enviar': return ok(texto(janelas.enviar(sessao, String(a.para || ''), String(a.mensagem || ''), a.arquivos)));
         case 'ver_tela': return ok(texto(janelas.verTela(sessao, String(a.quem || ''), a.linhas ?? 60)));
         case 'fluxos': return ok(texto(janelas.fluxos ? janelas.fluxos.paraAgente() : 'Os fluxos não estão disponíveis.'));
-        case 'fluxo_desenhar': return ok(texto(janelas.fluxos ? janelas.fluxos.desenhar(sessao, a.fluxo) : 'Os fluxos não estão disponíveis.'));
+        case 'fluxo_desenhar': return ok(texto(janelas.fluxos ? janelas.fluxos.desenhar(sessao, fluxoDoPedido(a)) : 'Os fluxos não estão disponíveis.'));
         case 'fluxo_marcar': return ok(texto(janelas.fluxos ? janelas.fluxos.marcar(sessao, a) : 'Os fluxos não estão disponíveis.'));
         case 'entregar_arquivo': return ok(texto(janelas.entregarArquivo(sessao, String(a.caminho || ''), a.nome)));
         case 'criar_agente': return ok(texto(await janelas.criarAgente(sessao, String(a.nome || ''), String(a.papel || 'livre'), String(a.modelo || ''), a.tarefa, a.agente ? String(a.agente) : null, a.setor ? String(a.setor) : '')));
@@ -171,4 +183,4 @@ async function tratar(janelas, sessao, m) {
   return { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: `método desconhecido: ${m.method}` } };
 }
 
-module.exports = { tratar };
+module.exports = { tratar, ferramentas, fluxoDoPedido };
