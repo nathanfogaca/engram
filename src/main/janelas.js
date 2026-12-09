@@ -187,9 +187,13 @@ class Janelas {
       const texto = daAutomacao ? this.automacoes?.refazerMensagem(m.de.slice(5))
         : this.revisorAtivo(m.de) === m.para ? this.paraRevisao(m.de, m.para, m.texto) : this.formatar(m.de, m.texto, m.para);
       if (!texto) { this.cerebro.mensagemEntregue(m.n); continue; }
-      j.caixa.push([m.n, m.de, texto, 0, m.de === PESSOA && COMANDO.test(texto)]);
+      const comando = m.de === PESSOA && COMANDO.test(texto);
+      let nota = '';
+      if (!comando) try { nota = this.tarefas?.notaDaMensagem(m.n) || ''; } catch { /* o quadro nunca atrapalha a entrega */ }
+      j.caixa.push([m.n, m.de, texto + nota, 0, comando]);
     }
     for (const j of this.ativas.values()) this.tentarEntregar(j, 1000);
+    try { this.tarefas?.conferirParadas(); } catch { /* o quadro nunca atrapalha */ }
   }
 
   async motorCaiu() {
@@ -325,7 +329,7 @@ class Janelas {
         if (this.ehMaestro(tarefa[0])) {
           const tn = this.tarefas?.delegou(tarefa[0], id, tarefa[1], infoT.n, null);
           const item = tn ? j.caixa.find(([n]) => n === infoT.n) : null;
-          if (item) item[2] += `\n\n(No quadro do maestro esta é a tarefa ${tn}. Ao devolver o resultado, comece com "Tarefa ${tn}:".)`;
+          if (item) item[2] += this.tarefas.nota(tn);
         }
       } catch { /* o quadro nunca atrapalha a entrega */ }
     }
@@ -586,6 +590,7 @@ class Janelas {
     try { this.cerebro.posicoesLimpar(); } catch { /* fica para a próxima */ }
     // tirar: o maestro tirou a janela do palco (remover_agente): o cartão some da tela, em vez de ficar parado como "encerrada"
     this.avisar({ tipo: 'sessao', sessao: this.info(id), tirar: !!this.tirados?.delete(id) });
+    try { this.tarefas?.colegaMudou(id); } catch { /* o quadro nunca atrapalha */ }
   }
 
   escrever(id, texto) {
@@ -904,6 +909,7 @@ class Janelas {
     this.cerebro.sessaoEstado(id, novo);
     this.avisar({ tipo: 'evento', sessao_id: id, evento: origem, estado: novo, pergunta: j.pergunta, toques: [] });
     if (LIVRE.has(novo)) this.tentarEntregar(j, antes === 'iniciando' ? 1500 : 600);
+    try { this.tarefas?.colegaMudou(id); } catch { /* o quadro nunca atrapalha */ }
   }
 
   /** Onde o CLI grava a conversa desta janela (para a vista Conversa). */
@@ -1299,7 +1305,7 @@ class Janelas {
    * Manda uma mensagem a um colega ligado, ou ao setor inteiro (para = o nome do setor: vai para cada membro
    * ligado a quem envia). `arquivos`: caminhos que vão junto, copiados para a pasta recebidos/ de quem recebe.
    */
-  enviar(de, para, texto, arquivos = []) {
+  enviar(de, para, texto, arquivos = [], aviso = false) {
     texto = String(texto || '').trim();
     const anexos = this.conferirAnexos(de, arquivos);
     if (anexos.erro) return anexos.erro;
@@ -1315,11 +1321,11 @@ class Janelas {
     }
     const setor = this.setorPorNome(para, palco);
     if (!alvo) {
-      if (setor) return this.enviarAoSetor(de, setor, texto, anexos.lista);
+      if (setor) return this.enviarAoSetor(de, setor, texto, anexos.lista, aviso);
       if (achado) return this.naoAchei(para, palco);
       return `Não há janela aberta (nem setor) chamada "${para}". Veja os nomes com equipe.`;
     }
-    const r = this.entregarA(de, alvo, texto, anexos.lista).texto;
+    const r = this.entregarA(de, alvo, texto, anexos.lista, '', null, aviso).texto;
     // um agente e um setor com o mesmo nome: o agente vence, mas quem mandou fica sabendo
     return setor ? `${r} (Há também um setor chamado ${setor.nome}, mas a mensagem foi só para o agente. Para falar com o setor inteiro, peça à pessoa para mudar um dos dois nomes.)` : r;
   }
@@ -1390,7 +1396,7 @@ class Janelas {
   }
 
   /** Uma mensagem para um colega: { ok, texto } (o texto é a resposta para quem enviou). `nota` vai antes dos anexos. */
-  entregarA(de, alvo, texto, anexos = [], nota = '', setor = null) {
+  entregarA(de, alvo, texto, anexos = [], nota = '', setor = null, aviso = false) {
     if (alvo === de) return { ok: false, texto: 'Você não pode mandar mensagem para você mesmo.' };
     if (!texto) return { ok: false, texto: 'A mensagem está vazia.' };
     const corpo = texto.slice(0, 20_000) + nota;
@@ -1417,23 +1423,28 @@ class Janelas {
     const info = {};
     const posicao = this.enfileirar(j, de, final, null, info);
     // quadro de tarefas e diário: o maestro delegou, ou um colega devolveu ao maestro (o revisor também devolve)
+    let semTarefa = '';
     try {
       if (this.ehMaestro(de)) {
-        const tn = this.tarefas?.delegou(de, alvo, final, info.n, setor);
-        // o número da tarefa vai junto: quem devolve cita, e o quadro fecha a tarefa certa
-        const item = tn ? j.caixa.find(([n]) => n === info.n) : null;
-        if (item) item[2] += `\n\n(No quadro do maestro esta é a tarefa ${tn}. Ao devolver o resultado, comece com "Tarefa ${tn}:".)`;
+        if (aviso) semTarefa = ' Foi como aviso: não abriu tarefa no quadro.';
+        else {
+          const tn = this.tarefas?.delegou(de, alvo, final, info.n, setor);
+          // o número da tarefa vai junto (e os das outras que ele tem abertas): quem devolve cita, e o quadro fecha as certas
+          const item = tn ? j.caixa.find(([n]) => n === info.n) : null;
+          if (item) item[2] += this.tarefas.nota(tn);
+        }
       } else if (this.ehMaestro(alvo)) this.tarefas?.respondeu(de, alvo, final, info.n);
     } catch { /* o quadro nunca atrapalha a entrega */ }
     const copiados = anexos.length ? ` ${anexos.length === 1 ? 'O arquivo foi copiado' : `Os ${anexos.length} arquivos foram copiados`} para a pasta recebidos/ dele.` : '';
-    if (posicao === 0) return { ok: true, texto: `Mensagem entregue a ${nome}.${copiados} A resposta chega aqui como uma mensagem do Engram.`, nome, posicao };
+    const volta = semTarefa || ' A resposta chega aqui como uma mensagem do Engram.';
+    if (posicao === 0) return { ok: true, texto: `Mensagem entregue a ${nome}.${copiados}${volta}`, nome, posicao };
     const presa = this.fraseDePresa(j, nome);
-    if (presa) return { ok: true, texto: `${presa.trim()}${copiados} A resposta chega aqui como uma mensagem do Engram.`, nome, posicao, presa: true };
-    return { ok: true, texto: `${nome} está ${j.estado}. A mensagem entra quando ele terminar o turno (${posicao} na frente dela).${copiados} A resposta chega aqui como uma mensagem do Engram.`, nome, posicao };
+    if (presa) return { ok: true, texto: `${presa.trim()}${copiados}${volta}`, nome, posicao, presa: true };
+    return { ok: true, texto: `${nome} está ${j.estado}. A mensagem entra quando ele terminar o turno (${posicao} na frente dela).${copiados}${volta}`, nome, posicao };
   }
 
   /** Para o setor inteiro: cada membro aberto e ligado a quem envia recebe a sua cópia (e os anexos na pasta dele). */
-  enviarAoSetor(de, setor, texto, anexos) {
+  enviarAoSetor(de, setor, texto, anexos, aviso = false) {
     const setores = this.cerebro.setores(setor.palco || 1);
     const membros = [...this.ativas.keys()].filter(id => id !== de && this.cerebro.setorDe(id, setores)?.id === setor.id)
       .sort((a, b) => this.nomeDe(a).localeCompare(this.nomeDe(b)));
@@ -1453,7 +1464,7 @@ class Janelas {
     const nota = `\n\n(Mensagem para o setor ${setor.nome} inteiro: ${nomes.join(', ')}. Cada um recebeu a sua cópia.)`;
     const foram = [], falhas = [];
     for (const id of ligados) {
-      const r = this.entregarA(de, id, texto, anexos, nota, setor.nome);
+      const r = this.entregarA(de, id, texto, anexos, nota, setor.nome, aviso);
       if (r.ok) foram.push(r.presa ? `${r.nome} (na fila, parado numa pergunta do terminal: só anda quando a pessoa responder)` : r.posicao ? `${r.nome} (na fila, ${r.posicao} na frente)` : r.nome);
       else falhas.push(`${this.nomeDe(id)} (${r.texto.replace(/\.$/, '')})`);
     }
@@ -1461,7 +1472,7 @@ class Janelas {
     if (foram.length && anexos.length) r += ` ${anexos.length === 1 ? 'O arquivo foi copiado' : 'Os arquivos foram copiados'} para a pasta recebidos/ de cada um.`;
     if (falhas.length) r += ` Não foi para: ${falhas.join('; ')}.`;
     r += nomesFora;
-    if (foram.length) r += ' As respostas chegam aqui como mensagens do Engram.';
+    if (foram.length) r += aviso && this.ehMaestro(de) ? ' Foi como aviso: não abriu tarefa no quadro.' : ' As respostas chegam aqui como mensagens do Engram.';
     return r;
   }
 
@@ -1967,7 +1978,7 @@ class Janelas {
       j.escrever('\r');
       j.entregando = false;
       this.cerebro.mensagemEntregue(n);
-      try { this.tarefas?.chegou(n); } catch { /* o quadro nunca atrapalha a entrega */ }
+      try { this.tarefas?.chegou(n); this.tarefas?.colegaMudou(j.id); } catch { /* o quadro nunca atrapalha a entrega */ }
       this.cerebro.sessaoEstado(j.id, 'pensando');
       this.avisar({ tipo: 'mensagem', fase: 'entregue', de, para: j.id, n });
       if (a.ganchos) j.aguardando = { n, de, texto, em: Date.now(), tentativas, comando };
