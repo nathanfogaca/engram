@@ -70,13 +70,13 @@ function avisar(msg) {
 // Só no Engram instalado: fora dele, o Electron cria um atalho "Electron" no Menu Iniciar para conseguir
 // mostrar o aviso, e esse atalho toma o ícone do Engram na barra de tarefas.
 const notificacoes = new Set();
-function notificar({ titulo, texto, automacao }) {
+function notificar({ titulo, texto, automacao, sessao }) {
   try {
     if (!app.isPackaged || !Notification.isSupported()) return;
     const n = new Notification({ title: titulo, body: String(texto || '').slice(0, 240), icon: path.join(TELA, 'marca', 'engram.png') });
     notificacoes.add(n);
     const soltar = () => notificacoes.delete(n);
-    n.on('click', () => { soltar(); mostrar(); setTimeout(() => avisar({ tipo: 'automacao', acao: 'focar', id: automacao }), 300); });
+    n.on('click', () => { soltar(); mostrar(); if (automacao && !sessao) setTimeout(() => avisar({ tipo: 'automacao', acao: 'focar', id: automacao }), 300); });
     n.on('close', soltar);
     n.show();
     setTimeout(soltar, 10 * 60_000);
@@ -122,6 +122,7 @@ async function iniciarNucleo() {
   app.on('before-quit', () => { try { diario.descarregar(); } catch { /* segue */ } });
   const tarefas = new Tarefas({ db, janelas, avisar, diario });
   const automacoes = new Automacoes({ db, janelas, avisar, notificar, diario });
+  janelas.notificar = notificar; // aviso do Windows quando uma pergunta do terminal segura mensagens na fila
   // Lote 3: cenas (o desenho do time guardado para recriar) e o medidor de uso de cada agente
   const cenas = new Cenas({ db, cfg, janelas, automacoes, avisar });
   janelas.uso = new Uso(cfg);
