@@ -9,10 +9,10 @@ const PROJETOS = path.join(os.homedir(), '.claude', 'projects');
 const COLADO = /<\/?pasted_content[^>]*>/g;
 const LEMBRETE = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
 const COMANDO = /<(command-name|command-message|command-args|local-command-stdout|local-command-caveat)>[\s\S]*?<\/\1>/g;
-// o Codex perde o "·" quando a mensagem é colada no Windows
 // o cabeçalho de mensagem de colega: "[Engram · mensagem nº 512 de maestro (Maestro, Opus 5.5) · enviada às 02:05]"
-// (desde a 0.9.3; as conversas gravadas antes não têm o número nem a hora)
-const ENGRAM = /\[Engram\s*·?\s*mensagem (?:nº (\d+) )?de (.+?) \(([^,()]+), ([^()]+)\)(?: · enviada [^\]\n]*)?\]\s*/;
+// (desde a 0.9.3; as conversas gravadas antes não têm o número nem a hora). O Codex perde o que não é ASCII quando
+// a mensagem é colada no Windows ("[Engram  mensagem n 512 de ...  enviada s 02:05]"): nada disso é exigido.
+const ENGRAM = /\[Engram\s*·?\s*mensagem (?:n\S?\s*(\d+)\s+)?de (.+?) \(([^,()]+), ([^()]+)\)(?:\s*·?\s*enviada[^\]\n]*)?\]\s*/;
 const RESPONDER = /\s*\(Para responder, use mcp__engram__enviar com para="[^"]*"\.\)\s*$/;
 const ID = /^[0-9a-f-]{36}$/;
 // o resumo que o Claude Code grava quando a conversa enche (versões antigas não marcam isCompactSummary)
