@@ -84,6 +84,7 @@ const PADRAO = {
   cerebro: { fonte: 'pasta', pasta: '', sincronizar_min: 5 },
   // fonte remota: { fonte: 'remoto', url, token_env, ca, pasta_remota: 'cerebro', servidor: '<nome do MCP>' }
   tema: 'aurora',
+  aviso_pergunta_min: 10, // pergunta do terminal parada há N min com mensagem na fila avisa a pessoa (0 = nunca)
   modo_leve: false, // tela mais leve para computador fraco: sem fundo animado, brilhos e desfoques (só visual)
 };
 

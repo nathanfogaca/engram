@@ -927,6 +927,7 @@ class Janelas {
         if (a.ganchos) { this.verificarPergunta(id, j); this.conferirEntrega(id, j); this.conferirParada(id, j); } else this.estadoPelaTela(id, j, a);
         try { this.olharPergunta(id, j, a); } catch { /* tela estranha: fica para a próxima volta */ }
       }
+      this.avisarPerguntaParada(id, j);
       if (!j.conversa) j.conversa = this.acharConversa(id, j);
       else if (j.conversa.endsWith('.zst')) {
         // conversa compactada pelo Codex: se ele voltar a escrever, passa a valer a aberta (.jsonl)
@@ -987,9 +988,52 @@ class Janelas {
       estado: j ? j.estado : 'encerrada',
       mensagens_na_fila: j ? j.caixa.length : 0,
     };
+    // "precisa de você" é da pessoa, não de quem lê o equipe: o colega está parado numa pergunta do terminal
+    const presa = this.perguntaPresa(j);
+    if (presa) { d.estado = 'esperando a pessoa'; d.pergunta = presa; }
     const setor = this.cerebro.setorDe(id);
     if (setor) d.setor = setor.nome;
     return d;
+  }
+
+  /**
+   * A janela está parada numa pergunta do terminal (permissão, confiar na pasta, diálogo do CLI)? Devolve
+   * { texto, desde } (o texto curto e mascarado da pergunta e a hora em que começou) ou null.
+   */
+  perguntaPresa(j) {
+    if (!j || j.estado !== 'precisa de você') return null;
+    const p = j.pergunta || {};
+    const detalhe = (p.detalhe || []).map(l => String(l).trim()).filter(Boolean).slice(0, 2).join(' ');
+    const titulo = String(p.titulo || p.texto || 'O agente está esperando uma resposta no terminal.').trim();
+    const texto = assunto(mascarar(detalhe ? `${titulo} · ${detalhe}` : titulo), 120);
+    return { texto, desde: horaCurta(j.estadoDesde || Date.now()) };
+  }
+
+  /** A frase que o enviar acrescenta quando o destinatário está preso numa pergunta (ou ''). */
+  fraseDePresa(j, nome) {
+    const p = this.perguntaPresa(j);
+    if (!p) return '';
+    const min = Number(this.cfg.aviso_pergunta_min ?? 10);
+    const aviso = min > 0 ? `: se a pergunta passar de ${min} min, o Engram avisa a pessoa` : '';
+    return ` ${nome} está parado numa pergunta do terminal desde ${p.desde} ("${p.texto}"). A mensagem ficou na fila e só anda quando a pessoa responder. Não mande de novo${aviso}.`;
+  }
+
+  /**
+   * Uma pergunta parada há mais de aviso_pergunta_min minutos (padrão 10; 0 desliga) com mensagem na fila vira
+   * um aviso para a pessoa: do Windows e na tela. Um aviso por pergunta, não um por mensagem que entra na fila.
+   */
+  avisarPerguntaParada(id, j) {
+    const min = Number(this.cfg.aviso_pergunta_min ?? 10);
+    if (!(min > 0) || !j.caixa.length || j.perguntaAvisada === j.estadoDesde) return;
+    const p = this.perguntaPresa(j);
+    if (!p || Date.now() - j.estadoDesde < min * 60_000) return;
+    j.perguntaAvisada = j.estadoDesde;
+    const nome = this.nomeDe(id);
+    const fila = j.caixa.length === 1 ? '1 mensagem esperando' : `${j.caixa.length} mensagens esperando`;
+    const texto = `${nome} está parado numa pergunta do terminal desde ${p.desde} ("${p.texto}"), com ${fila}.`;
+    this.cerebro.registrarEvento(id, 'Pergunta', null, `pessoa avisada: pergunta parada desde ${p.desde} com ${fila}`);
+    this.avisar({ tipo: 'aviso', texto });
+    try { this.notificar?.({ titulo: `${nome} está esperando você`, texto, sessao: id }); } catch { /* sem aviso do sistema, a tela mostra */ }
   }
 
   /** Quem mandou uma mensagem, do jeito que o agente entende: o nome do colega, "a pessoa" ou a automação. */
@@ -1266,7 +1310,8 @@ class Janelas {
       const posicao = this.enfileirar(j, de, final, formatado);
       const nomeR = this.cerebro.sessao(revisor).nome;
       const desvio = alvo === revisor ? '' : ` Suas entregas passam por ${nomeR}: ele revisa antes de chegar a ${this.cerebro.sessao(alvo).nome}.`;
-      return { ok: true, texto: `Mensagem entregue a ${nomeR}${posicao ? ` (entra quando ele terminar o turno, ${posicao} na frente)` : ''}.${desvio}`, nome: nomeR, posicao };
+      const presaR = this.fraseDePresa(j, nomeR);
+      return { ok: true, texto: `Mensagem entregue a ${nomeR}${posicao && !presaR ? ` (entra quando ele terminar o turno, ${posicao} na frente)` : ''}.${presaR}${desvio}`, nome: nomeR, posicao, presa: !!presaR };
     }
     const nome = this.cerebro.sessao(alvo).nome;
     if (!this.cerebro.conectados(de).has(alvo)) return { ok: false, texto: `Você não está ligado a "${nome}" no palco. Só dá para falar com quem está ligado a você (a pessoa liga arrastando uma linha entre os cartões).` };
@@ -1287,6 +1332,8 @@ class Janelas {
     } catch { /* o quadro nunca atrapalha a entrega */ }
     const copiados = anexos.length ? ` ${anexos.length === 1 ? 'O arquivo foi copiado' : `Os ${anexos.length} arquivos foram copiados`} para a pasta recebidos/ dele.` : '';
     if (posicao === 0) return { ok: true, texto: `Mensagem entregue a ${nome}.${copiados} A resposta chega aqui como uma mensagem do Engram.`, nome, posicao };
+    const presa = this.fraseDePresa(j, nome);
+    if (presa) return { ok: true, texto: `${presa.trim()}${copiados} A resposta chega aqui como uma mensagem do Engram.`, nome, posicao, presa: true };
     return { ok: true, texto: `${nome} está ${j.estado}. A mensagem entra quando ele terminar o turno (${posicao} na frente dela).${copiados} A resposta chega aqui como uma mensagem do Engram.`, nome, posicao };
   }
 
@@ -1312,7 +1359,7 @@ class Janelas {
     const foram = [], falhas = [];
     for (const id of ligados) {
       const r = this.entregarA(de, id, texto, anexos, nota, setor.nome);
-      if (r.ok) foram.push(r.posicao ? `${r.nome} (na fila, ${r.posicao} na frente)` : r.nome);
+      if (r.ok) foram.push(r.presa ? `${r.nome} (na fila, parado numa pergunta do terminal: só anda quando a pessoa responder)` : r.posicao ? `${r.nome} (na fila, ${r.posicao} na frente)` : r.nome);
       else falhas.push(`${this.nomeDe(id)} (${r.texto.replace(/\.$/, '')})`);
     }
     let r = foram.length ? `Mandei para ${foram.length === 1 ? '1 colega' : `${foram.length} colegas`} do setor ${setor.nome}: ${foram.join(', ')}.` : `Não mandei para ninguém do setor ${setor.nome}.`;
@@ -2040,6 +2087,12 @@ function haQuanto(ms) {
   if (h < 24) return min % 60 ? `${h} h ${min % 60} min` : `${h} h`;
   const d = Math.floor(h / 24);
   return d === 1 ? '1 dia' : `${d} dias`;
+}
+
+/** "01:40": a hora local de um instante (ms). */
+function horaCurta(ms) {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 /** O começo de uma mensagem, numa linha só (o "assunto" que o equipe mostra). */
