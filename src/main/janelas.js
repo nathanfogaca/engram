@@ -22,7 +22,10 @@ const { PERGUNTA_GERAL: PERGUNTA_TELA } = require('./provedores');
 const { lerPergunta, TECLAS, TRABALHANDO, trabalhandoNaTela, caixaDeEntrada } = require('./pergunta');
 const { notasDoComando, analisarCodex, resolver, trechosDoPatch, desescapar } = require('./notas-tocadas'); // linhas do cérebro e bolha do palco
 const OCUPADO_ESTADO = new Set(['pensando', 'trabalhando']);
-const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'remover_agente', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
+// agentes em que o maestro pode interromper: o Esc para o turno e o Engram percebe, e o gancho do Claude diz quando o turno
+// foi digitado direto pela pessoa. O Codex fica de fora até ser provado com um agente de verdade (0.9.3).
+const INTERROMPE = new Set(['claude']);
+const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'remover_agente', 'interromper', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
 // as cores dos setores, as mesmas da tela (src/tela/js/setores.js)
 const CORES_SETOR = { violeta: '#8b7bff', ciano: '#38d6f5', magenta: '#e879f9', ambar: '#ffc857', verde: '#4ade9f', coral: '#ff7a6b' };
 const PESSOA = 'pessoa'; // remetente das mensagens que a pessoa digita na vista Conversa
@@ -186,7 +189,7 @@ class Janelas {
       // a orientação de uma automação volta com o formato dela (e some se a automação saiu do palco)
       const daAutomacao = String(m.de).startsWith('auto:');
       const texto = daAutomacao ? this.automacoes?.refazerMensagem(m.de.slice(5))
-        : this.revisorAtivo(m.de) === m.para ? this.paraRevisao(m.de, m.para, m.texto) : this.formatar(m.de, m.texto, m.para);
+        : this.revisorAtivo(m.de) === m.para ? this.paraRevisao(m.de, m.para, m.texto, null, m) : this.formatar(m.de, m.texto, m.para, m);
       if (!texto) { this.cerebro.mensagemEntregue(m.n); continue; }
       const comando = m.de === PESSOA && COMANDO.test(texto);
       let nota = '';
@@ -663,13 +666,81 @@ class Janelas {
   interromper(id) {
     const j = this.ativas.get(id);
     if (!j || !j.viva) return;
-    const a = this.provedores.adaptador(j.provedor) || {};
-    const tela = j.tela.texto(40);
-    const trabalhando = a.ganchos ? trabalhandoNaTela(tela) : !a.ocupado || a.ocupado.test(tela.split('\n').slice(-14).join('\n'));
-    if (!trabalhando && !OCUPADO_ESTADO.has(j.estado)) return; // já está parado: não há o que interromper
+    if (!this.estaTrabalhando(j)) return; // já está parado: não há o que interromper
     const agora = Date.now();
     if (agora - (j.escEm || 0) >= 1500) { j.escrever('\x1b'); j.escEm = agora; }
     this.marcarInterrupcao(j);
+  }
+
+  /** No meio de um turno: pelo estado, ou pela tela (o spinner do Claude, o "esc to interrupt" dos outros). */
+  estaTrabalhando(j) {
+    const a = this.provedores.adaptador(j.provedor) || {};
+    const tela = j.tela.texto(40);
+    const naTela = a.ganchos ? trabalhandoNaTela(tela) : !a.ocupado || a.ocupado.test(tela.split('\n').slice(-14).join('\n'));
+    return naTela || OCUPADO_ESTADO.has(j.estado);
+  }
+
+  /**
+   * O maestro para uma janela no meio do turno e a ordem nova entra na frente da fila (proposta 13). A mensagem é
+   * gravada (e vira tarefa no quadro) ANTES do Esc; as que já estavam na fila entram depois dela. Recusa: pergunta do
+   * terminal aberta (o Esc responderia "não" a uma pergunta que é da pessoa), turno pedido pela pessoa, colagem em
+   * curso, agente em que o Esc não é confiável. A resposta diz o que aconteceu e o que se perdeu no Esc.
+   */
+  async interromperPeloMaestro(de, quem, mensagem, { espera = 8000 } = {}) {
+    if (!this.ehMaestro(de)) return 'Só o maestro interrompe uma janela. Peça à pessoa (botão Parar do cartão).';
+    mensagem = String(mensagem ?? '').trim();
+    if (!mensagem) return 'Diga em mensagem por que parar e o que fazer agora: é ela que entra na frente da fila.';
+    const palco = this.cerebro.palcoDe(de);
+    const alvo = this.acharNoPalco(quem, palco);
+    if (!alvo) return this.naoAchei(quem, palco);
+    if (alvo === de) return 'Você não pode interromper a sua própria janela.';
+    const nome = this.nomeDe(alvo);
+    if (!this.cerebro.conectados(de).has(alvo)) return `Você não está ligado a ${nome} no palco. Só dá para interromper quem está ligado a você.`;
+    if (this.revisorAtivo(de)) return 'As suas mensagens passam por um revisor: a ordem não chegaria direto. Use enviar.';
+    const j = this.ativas.get(alvo);
+    if (!INTERROMPE.has(j.provedor)) return `Não interrompi: a interrupção pelo maestro funciona só em Claude Code por enquanto, e ${nome} é ${this.provedores.adaptador(j.provedor)?.nome || j.provedor}. Use enviar (a mensagem entra quando ele terminar o turno) ou peça à pessoa o botão Parar.`;
+    if (j.pergunta || j.estado === 'precisa de você') {
+      return `Não interrompi: ${nome} está parado numa pergunta do terminal${j.pergunta?.texto ? ` ("${j.pergunta.texto}")` : ''}. Um Esc ali responderia a pergunta, e ela é da pessoa. Nada foi mandado. Se a ordem continua valendo, use enviar: ela entra quando a pessoa responder.`;
+    }
+    if (j.entregando) return `Não interrompi: uma mensagem estava sendo colada no terminal de ${nome} agora. Tente de novo em alguns segundos.`;
+    // só o estado decide (a tela pode mostrar trabalho antes do gancho: aí o enviar colaria a ordem e o Esc a descartaria)
+    if (!OCUPADO_ESTADO.has(j.estado)) {
+      const r = this.entregarA(de, alvo, mensagem);
+      return r.ok ? `${nome} não estava no meio de um turno: não precisei interromper. ${r.texto}` : r.texto;
+    }
+    // o turno que vai parar, e a mensagem que talvez ainda estivesse entrando (o Esc a descarta)
+    const turno = this.cerebro.ultimaRecebida(alvo);
+    const entrando = j.aguardando ? { ...j.aguardando } : null;
+    if (j.turnoDireto || (entrando?.de || turno?.de) === PESSOA) return `Não interrompi: ${nome} está trabalhando num pedido da pessoa${j.turnoDireto ? ', digitado direto no terminal' : ''}. Só ela para esse turno. Nada foi mandado. Se a ordem continua valendo, use enviar.`;
+    const r = this.entregarA(de, alvo, mensagem);
+    if (!r.ok) return r.texto;
+    // a fila passa a ser: as mensagens da pessoa (ela manda mais que o maestro), a ordem nova e as dos agentes, cada
+    // grupo na ordem em que estava
+    const nova = j.caixa.filter(([n]) => n === r.n);
+    const pessoa = j.caixa.filter(([n, quem]) => n !== r.n && quem === PESSOA);
+    const agentes = j.caixa.filter(([n, quem]) => n !== r.n && quem !== PESSOA);
+    j.caixa.splice(0, j.caixa.length, ...pessoa, ...nova, ...agentes);
+    const daPessoa = pessoa.length, atras = agentes.length;
+    this.interromper(alvo);
+    try { this.tarefas?.diario?.registrar({ de: this.nomeDe(de), para: nome, estado: 'interrompeu', resumo: mensagem.replace(/\s+/g, ' ').slice(0, 200) }); } catch { /* o diário nunca atrapalha */ }
+    const sobre = (m, rotulo) => {
+      if (!m?.n) return '';
+      const tn = this.tarefas?.daMensagem?.(m.n);
+      const quando = m.quando ? ` (enviada às ${String(m.quando).slice(11, 16)})` : '';
+      return ` ${rotulo} a mensagem nº ${m.n} de ${m.de === PESSOA ? 'a pessoa' : this.nomeDe(m.de)}${quando}${tn ? `, tarefa ${tn} do quadro` : ''}.`;
+    };
+    let perdas = sobre(turno, 'O turno interrompido era');
+    if (entrando && entrando.n !== turno?.n) perdas += `${sobre({ ...entrando, quando: this.cerebro.mensagemQuando?.(entrando.n) }, 'O Esc também descartou')} Ela não volta sozinha: mande de novo ou dê a tarefa por resolvida.`;
+    const antes = daPessoa ? ` Antes dela entra${daPessoa === 1 ? ' 1 mensagem' : `m ${daPessoa} mensagens`} da pessoa que já ${daPessoa === 1 ? 'estava' : 'estavam'} na fila.` : '';
+    const fila = `${antes}${atras ? ` Depois dela entram as ${atras === 1 ? 'outra mensagem que já estava' : `${atras} mensagens que já estavam`} na fila.` : ''}`;
+    // espera ele parar (o Engram percebe em ~1,2 s) para dizer o que aconteceu
+    const ate = Date.now() + espera;
+    while (Date.now() < ate && this.ativas.get(alvo) === j && OCUPADO_ESTADO.has(j.estado) && !j.entregando) await new Promise(ok => setTimeout(ok, 250));
+    const parou = !OCUPADO_ESTADO.has(j.estado) || j.entregando || !j.caixa.some(([n]) => n === r.n);
+    const inicio = parou
+      ? `Interrompi ${nome}: ele parou, e a sua mensagem nº ${r.n} entra agora${daPessoa ? '' : ', na frente da fila'}.`
+      : `Mandei o Esc a ${nome}, mas ele ainda não parou. A sua mensagem nº ${r.n} está ${daPessoa ? 'na fila, logo depois das da pessoa,' : 'na frente da fila'} e entra quando ele parar. Se continuar trabalhando, veja com ver_tela ou peça à pessoa o botão Parar.`;
+    return `${inicio}${fila}${perdas} Se alguém tinha digitado direto no terminal dele, isso pode entrar antes. Interromper deixa pela metade o que ele fazia (um arquivo, um commit): confira com ele.`;
   }
 
   marcarInterrupcao(j) {
@@ -1385,12 +1456,12 @@ class Janelas {
   }
 
   /** Mensagem que leva ao revisor o que o agente entregou, junto com a tarefa que ele recebeu. */
-  paraRevisao(de, revisor, texto, queria = null) {
+  paraRevisao(de, revisor, texto, queria = null, meta = null) {
     const r = this.descricao(de);
     const t = this.cerebro.ultimaTarefa(de, [revisor, de, PESSOA]);
     const dono = t && this.ativas.has(t.de) ? t.de : queria;
     const nomeDono = dono ? this.cerebro.sessao(dono)?.nome : null;
-    const partes = [`[Engram · revisão · entrega de ${r.nome} (${r.papel}, ${r.modelo})]`];
+    const partes = [`[Engram · revisão · entrega${numeroDe(meta)} de ${r.nome} (${r.papel}, ${r.modelo})${enviadaEm(meta)}]`];
     if (t) partes.push(`Tarefa que ${this.cerebro.sessao(t.de)?.nome || 'um colega'} passou a ${r.nome}:\n«${t.texto.length > 6000 ? `${t.texto.slice(0, 6000)}…` : t.texto}»`);
     if (queria && queria !== dono) partes.push(`(${r.nome} quis mandar isto a ${this.cerebro.sessao(queria)?.nome}.)`);
     partes.push(`O que ${r.nome} entregou:\n${texto}`);
@@ -1510,12 +1581,12 @@ class Janelas {
       let final;
       try { final = corpo + this.anexar(de, revisor, anexos); } catch (e) { return { ok: false, texto: `Não mandei: não deu para copiar os arquivos (${e.message}).` }; }
       const j = this.ativas.get(revisor);
-      const formatado = this.paraRevisao(de, revisor, final, alvo === revisor ? null : alvo);
-      const posicao = this.enfileirar(j, de, final, formatado);
+      const infoR = {};
+      const posicao = this.enfileirar(j, de, final, meta => this.paraRevisao(de, revisor, final, alvo === revisor ? null : alvo, meta), infoR);
       const nomeR = this.cerebro.sessao(revisor).nome;
       const desvio = alvo === revisor ? '' : ` Suas entregas passam por ${nomeR}: ele revisa antes de chegar a ${this.cerebro.sessao(alvo).nome}.`;
       const presaR = this.fraseDePresa(j, nomeR);
-      return { ok: true, texto: `Mensagem entregue a ${nomeR}${posicao && !presaR ? ` (entra quando ele terminar o turno, ${posicao} na frente)` : ''}.${presaR}${desvio}`, nome: nomeR, posicao, presa: !!presaR };
+      return { ok: true, texto: `Mensagem nº ${infoR.n} entregue a ${nomeR}${posicao && !presaR ? ` (entra quando ele terminar o turno, ${posicao} na frente)` : ''}.${presaR}${desvio}`, nome: nomeR, posicao, presa: !!presaR, n: infoR.n };
     }
     const nome = this.cerebro.sessao(alvo).nome;
     if (!this.cerebro.conectados(de).has(alvo)) return { ok: false, texto: `Você não está ligado a "${nome}" no palco. Só dá para falar com quem está ligado a você (a pessoa liga arrastando uma linha entre os cartões).` };
@@ -1540,10 +1611,11 @@ class Janelas {
     } catch { /* o quadro nunca atrapalha a entrega */ }
     const copiados = anexos.length ? ` ${anexos.length === 1 ? 'O arquivo foi copiado' : `Os ${anexos.length} arquivos foram copiados`} para a pasta recebidos/ dele.` : '';
     const volta = semTarefa || ' A resposta chega aqui como uma mensagem do Engram.';
-    if (posicao === 0) return { ok: true, texto: `Mensagem entregue a ${nome}.${copiados}${volta}`, nome, posicao };
+    const qual = `Mensagem nº ${info.n}`;
+    if (posicao === 0) return { ok: true, texto: `${qual} entregue a ${nome}.${copiados}${volta}`, nome, posicao, n: info.n };
     const presa = this.fraseDePresa(j, nome);
-    if (presa) return { ok: true, texto: `${presa.trim()}${copiados}${volta}`, nome, posicao, presa: true };
-    return { ok: true, texto: `${nome} está ${j.estado}. A mensagem entra quando ele terminar o turno (${posicao} na frente dela).${copiados}${volta}`, nome, posicao };
+    if (presa) return { ok: true, texto: `${qual}: ${presa.trim()}${copiados}${volta}`, nome, posicao, presa: true, n: info.n };
+    return { ok: true, texto: `${nome} está ${j.estado}. A mensagem nº ${info.n} entra quando ele terminar o turno (${posicao} na frente dela).${copiados}${volta}`, nome, posicao, n: info.n };
   }
 
   /** Para o setor inteiro: cada membro aberto e ligado a quem envia recebe a sua cópia (e os anexos na pasta dele). */
@@ -1568,7 +1640,8 @@ class Janelas {
     const foram = [], falhas = [];
     for (const id of ligados) {
       const r = this.entregarA(de, id, texto, anexos, nota, setor.nome, aviso);
-      if (r.ok) foram.push(r.presa ? `${r.nome} (na fila, parado numa pergunta do terminal: só anda quando a pessoa responder)` : r.posicao ? `${r.nome} (na fila, ${r.posicao} na frente)` : r.nome);
+      const num = r.n ? `nº ${r.n}` : '';
+      if (r.ok) foram.push(r.presa ? `${r.nome} (${num ? `${num}, ` : ''}na fila, parado numa pergunta do terminal: só anda quando a pessoa responder)` : r.posicao ? `${r.nome} (${num ? `${num}, ` : ''}na fila, ${r.posicao} na frente)` : num ? `${r.nome} (${num})` : r.nome);
       else falhas.push(`${this.nomeDe(id)} (${r.texto.replace(/\.$/, '')})`);
     }
     let r = foram.length ? `Mandei para ${foram.length === 1 ? '1 colega' : `${foram.length} colegas`} do setor ${setor.nome}: ${foram.join(', ')}.` : `Não mandei para ninguém do setor ${setor.nome}.`;
@@ -1989,7 +2062,11 @@ class Janelas {
 
   // ---------------------------------------------------------------- caixa de mensagens
 
-  formatar(de, texto, para = null) {
+  /**
+   * O texto que o agente recebe: cabeçalho com o número e a hora da mensagem (do banco: `meta` = { n, quando }), quem
+   * mandou, a instrução do setor e como responder. O número e a hora deixam quem recebe ver qual ordem é a mais nova.
+   */
+  formatar(de, texto, para = null, meta = null) {
     if (de === PESSOA) return texto;
     const r = this.descricao(de);
     // quem tem revisor entrega a ele, não a quem pediu
@@ -2000,7 +2077,7 @@ class Janelas {
     // quem recebe está num setor com instrução: ela vai junto, sempre a atual (o setor pode mudar de nome ou de regra)
     const setor = para ? this.cerebro.setorDe(para) : null;
     const doSetor = setor?.instrucao ? `\n\n(Você está no setor ${setor.nome} do palco. Instrução do setor: ${setor.instrucao})` : '';
-    return `[Engram · mensagem de ${r.nome} (${r.papel}, ${r.modelo})]\n${texto}${doSetor}\n\n(${dica})`;
+    return `[Engram · mensagem${numeroDe(meta)} de ${r.nome} (${r.papel}, ${r.modelo})${enviadaEm(meta)}]\n${texto}${doSetor}\n\n(${dica})`;
   }
 
   /** Recado do próprio Engram para um agente (ex.: a resposta que chegou depois que a ferramenta já tinha voltado). */
@@ -2015,10 +2092,13 @@ class Janelas {
   enfileirar(j, de, texto, formatado = null, info = null) {
     const n = this.cerebro.mensagemRegistrar(de, j.id, texto);
     if (info) info.n = n;
+    // o cabeçalho leva o número e a hora gravados no banco (`formatado` pode ser uma função que os recebe)
+    const meta = { n, quando: this.cerebro.mensagemQuando?.(n) || null };
+    if (typeof formatado === 'function') formatado = formatado(meta);
     const naFrente = j.caixa.length + (j.entregando || !LIVRE.has(j.estado) ? 1 : 0);
     // um comando vai sozinho: um aviso grudado nele vira texto e o CLI não reconhece o comando (o aviso fica para a próxima)
     const comando = de === PESSOA && !formatado && COMANDO.test(texto);
-    j.caixa.push([n, de, comando ? texto : (formatado || this.formatar(de, texto, j.id)) + this.avisoDeNome(j.id) + this.linhasDeCarona(j.id), 0, comando]);
+    j.caixa.push([n, de, comando ? texto : (formatado || this.formatar(de, texto, j.id, meta)) + this.avisoDeNome(j.id) + this.linhasDeCarona(j.id), 0, comando]);
     this.avisar({ tipo: 'mensagem', fase: 'enviada', de, para: j.id, texto: texto.slice(0, 240), n });
     this.tentarEntregar(j);
     return naFrente;
@@ -2083,6 +2163,7 @@ class Janelas {
     const texto = tentativas || comando ? naFila : naFila + this.avisoDeCerebro(j.id); // na recolocação o aviso já está no texto
     j.escrever(COLAR_INICIO + texto.replace(/\r\n/g, '\n') + COLAR_FIM);
     j.ultimaColada = texto;
+    j.turnoDireto = false; // o turno que começa é de uma mensagem do Engram, não de algo digitado direto no terminal
     j.estado = 'pensando'; // até o gancho confirmar, ninguém mais cola por cima
     j.teveTurno = true;
     const a = this.provedores.adaptador(j.provedor) || {};
@@ -2133,6 +2214,10 @@ class Janelas {
     }
     if (estado) { j.estado = estado; this.cerebro.sessaoEstado(id, estado); }
     if (evento === 'SessionStart' || evento === 'UserPromptSubmit') j.pergunta = null;
+    // pedido sem colagem do Engram esperando confirmação: a pessoa digitou direto no terminal (o turno é dela). O gancho
+    // atrasado do pedido que acabou de ser interrompido não conta.
+    if (evento === 'UserPromptSubmit') j.turnoDireto = !j.aguardando && !j.entregando && Date.now() - Math.max(j.interrompidoEm || 0, j.paradaEm || 0) > 10_000;
+    else if (evento === 'Stop' || evento === 'SessionStart') j.turnoDireto = false;
     if (evento === 'UserPromptSubmit' || evento === 'Stop') j.aguardando = null; // a mensagem entrou
     if (evento === 'SessionStart') j.prontaEm = Date.now();
     j.aposResposta = 0; // chegou um gancho: o estado volta a vir deles
@@ -2296,6 +2381,18 @@ function toca(a, b, folga = 0) {
   return a.x < b.x + b.w + folga && b.x < a.x + a.w + folga && a.y < b.y + b.h + folga && b.y < a.y + a.h + folga;
 }
 function centro(r) { return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; }
+
+// ---------------------------------------------------------------- número e hora no cabeçalho das mensagens
+
+function numeroDe(meta) { return meta?.n ? ` nº ${meta.n}` : ''; }
+/** " · enviada às 17:42" (de hoje) ou " · enviada em 08/12 às 23:50"; `quando` é a hora local do banco (2026-12-09T17:42:05). */
+function enviadaEm(meta) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(meta?.quando || ''));
+  if (!m) return '';
+  const hoje = new Date(), p = n => String(n).padStart(2, '0');
+  const mesmoDia = Number(m[1]) === hoje.getFullYear() && Number(m[2]) === hoje.getMonth() + 1 && Number(m[3]) === hoje.getDate();
+  return ` · enviada ${mesmoDia ? '' : `em ${m[3]}/${m[2]}${Number(m[1]) === hoje.getFullYear() ? '' : `/${m[1]}`} `}às ${m[4]}:${m[5]}`;
+}
 function caixaDe(rs) {
   const x = Math.min(...rs.map(r => r.x)), y = Math.min(...rs.map(r => r.y));
   return { x, y, w: Math.max(...rs.map(r => r.x + r.w)) - x, h: Math.max(...rs.map(r => r.y + r.h)) - y };
@@ -2432,4 +2529,4 @@ function resumoEvento(evento, ferramenta, e, mensagem) {
   return `${nome} ${alvo}`.trim().slice(0, 200);
 }
 
-module.exports = { Janelas, posicaoValida, palcoValido, acharLugar, caixaDe, mascarar, MotorErro, VARIAVEIS_FORA };
+module.exports = { Janelas, FERRAMENTAS_TIME, posicaoValida, palcoValido, acharLugar, caixaDe, mascarar, MotorErro, VARIAVEIS_FORA };

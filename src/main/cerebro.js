@@ -425,14 +425,16 @@ class Cerebro {
   mensagemEntregue(n) { this.q('UPDATE mensagens SET entregue = ? WHERE n = ?').run(agora(), n); }
   /** A última mensagem que chegou a este agente (a tarefa em que ele está, ou a última que fez). */
   ultimaRecebida(para) {
-    const r = this.q('SELECT de, texto, quando, entregue FROM mensagens WHERE para = ? AND entregue IS NOT NULL ORDER BY n DESC LIMIT 1').get(para);
+    const r = this.q('SELECT n, de, texto, quando, entregue FROM mensagens WHERE para = ? AND entregue IS NOT NULL ORDER BY n DESC LIMIT 1').get(para);
     return r ? { ...r } : null;
   }
   mensagensNoPar(a, b, minutos = 10) {
     return this.q('SELECT COUNT(*) AS n FROM mensagens WHERE quando >= ? AND ((de = ? AND para = ?) OR (de = ? AND para = ?))').get(haMinutos(minutos), a, b, b, a).n;
   }
+  /** Quando a mensagem foi registrada (hora local do banco), para o cabeçalho que o agente recebe. */
+  mensagemQuando(n) { return this.q('SELECT quando FROM mensagens WHERE n = ?').get(n)?.quando || null; }
   mensagensPendentes(horas = 24) {
-    return this.q('SELECT n, de, para, texto FROM mensagens WHERE entregue IS NULL AND quando >= ? ORDER BY n').all(haMinutos(horas * 60)).map(r => ({ ...r }));
+    return this.q('SELECT n, de, para, quando, texto FROM mensagens WHERE entregue IS NULL AND quando >= ? ORDER BY n').all(haMinutos(horas * 60)).map(r => ({ ...r }));
   }
 }
 

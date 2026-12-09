@@ -150,6 +150,8 @@ class Tarefas {
     }
     return `${s})`;
   }
+  /** O número da tarefa que a mensagem `mensagem` abriu no quadro (null se ela não abriu tarefa). */
+  daMensagem(mensagem) { return this.q('SELECT n FROM tarefas WHERE mensagem = ?').get(mensagem)?.n ?? null; }
   /** A mesma nota, achada pelo número da mensagem (para quando a fila é remontada depois de reabrir o Engram). */
   notaDaMensagem(mensagem) {
     const t = this.q(`SELECT n FROM tarefas WHERE mensagem = ? AND estado IN ${ABERTAS}`).get(mensagem);
