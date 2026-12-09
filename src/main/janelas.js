@@ -964,8 +964,47 @@ class Janelas {
     this.uso.atualizar(id, j.provedor, j.conversa).then(mudou => {
       if (mudou) this.avisar({ tipo: 'uso', sessao_id: id, uso: this.uso.resumo(id) });
       const e = this.uso.sessoes.get(id);
-      if (e && !j.conversa.endsWith('.zst') && e.lido < j.conversaTam && !e.incompleto && !e.lendo) setTimeout(() => this.medirUso(id, j), 50);
+      const outraVolta = e && !j.conversa.endsWith('.zst') && e.lido < j.conversaTam && !e.incompleto && !e.lendo;
+      if (outraVolta) setTimeout(() => this.medirUso(id, j), 50);
+      // só confere o contexto quando a leitura chegou ao fim: no meio de uma conversa grande lida em voltas, o contexto
+      // daquele ponto é antigo e daria um aviso falso
+      else if (mudou) { try { this.conferirContexto(id); } catch { /* o aviso é um extra */ } }
     }).catch(() => {});
+  }
+
+  /**
+   * Janela com a conversa grande demais (contexto acima do vermelho): avisa a pessoa (aviso do Windows e da tela)
+   * uma vez por janela e, se não for o maestro, guarda uma linha de carona para a PRÓXIMA mensagem que o maestro
+   * receber (não abre um turno só para isso). Voltar abaixo do vermelho (janela renovada) rearma o aviso.
+   */
+  conferirContexto(id) {
+    const e = this.uso?.sessoes.get(id);
+    if (!e) return;
+    this.contextoAvisado ||= new Set();
+    this.caronaContexto ||= new Map();
+    if (this.uso.faixa(e.contexto) !== 'renovar') { this.contextoAvisado.delete(id); this.caronaContexto.delete(id); return; }
+    if (this.contextoAvisado.has(id)) return;
+    this.contextoAvisado.add(id);
+    const nome = this.cerebro.sessao(id)?.nome || 'uma janela';
+    const mil = Math.round(this.uso.limites().vermelho / 1000);
+    const texto = `${nome} passou de ${mil} mil tokens de conversa (${Math.round(e.contexto / 1000)} mil agora). Cada resposta relê tudo isso: renovar a janela corta o gasto.`;
+    this.avisar({ tipo: 'aviso', texto });
+    this.notificar?.({ titulo: 'Conversa grande', texto });
+    if (!this.ehMaestro(id)) this.caronaContexto.set(id, `${nome} passou de ${mil} mil tokens de conversa`);
+  }
+
+  /** As linhas de carona para o maestro, uma vez cada (esvazia a lista). */
+  linhasDeCarona(para) {
+    if (!this.caronaContexto?.size || !this.ehMaestro(para)) return '';
+    // cada palco tem o seu maestro: só as janelas do mesmo palco, e só as que ainda estão abertas
+    const palco = this.cerebro.palcoDe(para), meus = [];
+    for (const [id, t] of this.caronaContexto) {
+      if (!this.ativas.has(id)) this.caronaContexto.delete(id);
+      else if (this.cerebro.palcoDe(id) === palco) { meus.push(`aviso: ${t}.`); this.caronaContexto.delete(id); }
+    }
+    if (!meus.length) return '';
+    const linhas = meus;
+    return `\n\n(Engram · ${linhas.join(' ')} Quem renova é a pessoa; não mande mensagem só por isso.)`;
   }
 
   // ---------------------------------------------------------------- time (usado pelo MCP)
@@ -991,6 +1030,8 @@ class Janelas {
     // "precisa de você" é da pessoa, não de quem lê o equipe: o colega está parado numa pergunta do terminal
     const presa = this.perguntaPresa(j);
     if (presa) { d.estado = 'esperando a pessoa'; d.pergunta = presa; }
+    const uso = this.uso?.resumo(id);
+    if (uso) { d.contexto_tokens = uso.contexto; d.faixa_contexto = { ok: 'ok', atencao: 'atenção', renovar: 'renovar' }[uso.faixa]; }
     const setor = this.cerebro.setorDe(id);
     if (setor) d.setor = setor.nome;
     return d;
@@ -1033,7 +1074,7 @@ class Janelas {
     const texto = `${nome} está parado numa pergunta do terminal desde ${p.desde} ("${p.texto}"), com ${fila}.`;
     this.cerebro.registrarEvento(id, 'Pergunta', null, `pessoa avisada: pergunta parada desde ${p.desde} com ${fila}`);
     this.avisar({ tipo: 'aviso', texto });
-    try { this.notificar?.({ titulo: `${nome} está esperando você`, texto, sessao: id }); } catch { /* sem aviso do sistema, a tela mostra */ }
+    try { this.notificar?.({ titulo: `${nome} está esperando você`, texto }); } catch { /* sem aviso do sistema, a tela mostra */ }
   }
 
   /** Quem mandou uma mensagem, do jeito que o agente entende: o nome do colega, "a pessoa" ou a automação. */
@@ -1769,7 +1810,7 @@ class Janelas {
     const n = this.cerebro.mensagemRegistrar(de, j.id, texto);
     if (info) info.n = n;
     const naFrente = j.caixa.length + (j.entregando || !LIVRE.has(j.estado) ? 1 : 0);
-    j.caixa.push([n, de, (formatado || this.formatar(de, texto, j.id)) + this.avisoDeNome(j.id)]);
+    j.caixa.push([n, de, (formatado || this.formatar(de, texto, j.id)) + this.avisoDeNome(j.id) + this.linhasDeCarona(j.id)]);
     this.avisar({ tipo: 'mensagem', fase: 'enviada', de, para: j.id, texto: texto.slice(0, 240), n });
     this.tentarEntregar(j);
     return naFrente;

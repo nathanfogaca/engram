@@ -19,6 +19,8 @@ const PRECOS = {
   'claude-sonnet-5-5': [2, 10, 0.1], 'claude-sonnet-5': [2, 10, 0.2], 'claude-sonnet-4-6': [3, 15, 0.3],
   'claude-haiku-5-5': [0.1, 0.5, 0.01], 'claude-haiku-4-5': [1, 5, 0.1],
 };
+// Faixas do tamanho do contexto (tokens que a última resposta releu): ok, atenção, renovar. Padrões em config: contexto_atencao / contexto_vermelho.
+const LIMITE_ATENCAO = 200_000, LIMITE_VERMELHO = 300_000;
 const MAX_LEITURA = 16 * 1024 * 1024; // por volta; a conversa enorme é lida em várias voltas
 
 const dois = n => String(n).padStart(2, '0');
@@ -58,7 +60,7 @@ class Uso {
   estado(id, provedor, caminho) {
     let e = this.sessoes.get(id);
     if (!e || e.caminho !== caminho) {
-      e = { caminho, lido: 0, ids: new Map(), total: vazio(), dias: new Map(), modelo: e?.modelo || null, provedor };
+      e = { caminho, lido: 0, ids: new Map(), total: vazio(), dias: new Map(), contexto: 0, modelo: e?.modelo || null, provedor };
       this.sessoes.set(id, e);
     }
     return e;
@@ -96,7 +98,7 @@ class Uso {
       let tam;
       try { tam = (await fsp.stat(caminho)).size; } catch { return false; }
       if (tam < e.lido) { // o arquivo recomeçou: conta de novo do zero
-        Object.assign(e, { lido: 0, ids: new Map(), total: vazio(), dias: new Map() });
+        Object.assign(e, { lido: 0, ids: new Map(), total: vazio(), dias: new Map(), contexto: 0 });
       }
       if (tam === e.lido) return false;
       const n = Math.min(tam - e.lido, MAX_LEITURA);
@@ -140,7 +142,10 @@ class Uso {
     const delta = {};
     let algum = false;
     for (const k of Object.keys(agora)) { delta[k] = Math.max(0, agora[k] - (antes?.[k] || 0)); if (delta[k]) algum = true; }
-    if (chave) e.ids.set(chave, antes ? Object.fromEntries(Object.keys(agora).map(k => [k, Math.max(agora[k], antes[k] || 0)])) : agora);
+    const mesclado = antes ? Object.fromEntries(Object.keys(agora).map(k => [k, Math.max(agora[k], antes[k] || 0)])) : agora;
+    if (chave) e.ids.set(chave, mesclado);
+    // o contexto é o que a ÚLTIMA resposta releu (entrada + cache lida + cache escrita), não o acumulado; subagentes não contam
+    if (!d.isSidechain) e.contexto = mesclado.entrada + mesclado.cache_escrita_5m + mesclado.cache_escrita_1h + mesclado.cache_lida;
     if (antes && !algum) return false;
     this.registrar(e, new Date(d.timestamp), m.model, delta, !antes);
     return true;
@@ -152,6 +157,7 @@ class Uso {
     if (p.type !== 'token_count' || !p.info?.last_token_usage) return false;
     const u = p.info.last_token_usage;
     const lida = u.cached_input_tokens || 0, escrita = u.cache_write_input_tokens || 0;
+    e.contexto = u.input_tokens || 0; // já inclui o cache; é o que a última chamada releu
     // no Codex, input_tokens já inclui o que veio do cache
     this.registrar(e, new Date(d.timestamp), e.modelo, { entrada: Math.max(0, (u.input_tokens || 0) - lida - escrita), cache_escrita_5m: escrita, cache_lida: lida, saida: u.output_tokens });
     return true;
@@ -161,7 +167,20 @@ class Uso {
   resumo(id, dia = diaDe(new Date())) {
     const e = this.sessoes.get(id);
     if (!e) return null;
-    return { modelo: e.modelo, conversa: { ...e.total }, hoje: { ...(e.dias.get(dia) || vazio()) } };
+    return { modelo: e.modelo, conversa: { ...e.total }, hoje: { ...(e.dias.get(dia) || vazio()) }, contexto: e.contexto || 0, faixa: this.faixa(e.contexto || 0) };
+  }
+
+  /** Os dois limites (config, com padrão 200 mil e 300 mil); valor estranho volta ao padrão. */
+  limites() {
+    const a = Number(this.cfg.contexto_atencao), v = Number(this.cfg.contexto_vermelho);
+    const atencao = a > 0 ? a : LIMITE_ATENCAO;
+    return { atencao, vermelho: v > atencao ? v : Math.max(LIMITE_VERMELHO, atencao + 1) };
+  }
+
+  /** 'ok' | 'atencao' | 'renovar' */
+  faixa(tokens) {
+    const l = this.limites();
+    return tokens > l.vermelho ? 'renovar' : tokens > l.atencao ? 'atencao' : 'ok';
   }
 
   /** Hoje, somando todas as janelas acompanhadas (o rodapé do painel). */

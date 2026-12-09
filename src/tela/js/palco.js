@@ -9,7 +9,7 @@ import {
 import { Conversa } from "./conversa.js";
 import { Setores } from "./setores.js";
 import { Automacoes } from "./automacoes.js";
-import { textoChipUso, semMedidor, NOTA_CUSTO } from "./uso.js";
+import { textoChipUso, semMedidor, tokens, NOTA_CUSTO } from "./uso.js";
 import { trancar, ladrilhar, estiloDoFio } from "./tranca.js";
 import { Cordas } from "./cordas.js";
 
@@ -531,8 +531,11 @@ export class Palco {
 
   pintarChipUso(c, chip, texto, sem, pulsar) {
     chip.classList.toggle("sem", sem);
-    chip.style.setProperty("--uc", c.cor);
-    chip.title = sem ? "Este agente ainda não grava a conversa num arquivo que o Engram lê" : `Tokens da conversa (entrada ↓ e saída ↑). Clique para ver o painel de uso.
+    const faixa = sem ? "ok" : c.info?.uso?.faixa || "ok";
+    chip.style.setProperty("--uc", faixa === "renovar" ? "#ff5a5f" : faixa === "atencao" ? "#ffc857" : c.cor);
+    const ctx = c.info?.uso?.contexto || 0;
+    const aviso = faixa === "ok" ? "" : `\nCada resposta relê ${tokens(ctx)} tokens de conversa; renovar a janela corta o gasto.`;
+    chip.title = sem ? "Este agente ainda não grava a conversa num arquivo que o Engram lê" : `Tokens da conversa (entrada ↓ e saída ↑). Clique para ver o painel de uso.${aviso}
 ${NOTA_CUSTO}`;
     if (chip.textContent !== texto) {
       chip.textContent = texto;
