@@ -23,7 +23,7 @@ const { lerPergunta, TECLAS, TRABALHANDO, trabalhandoNaTela, caixaDeEntrada } = 
 const { notasDoComando, analisarCodex, resolver, trechosDoPatch, desescapar } = require('./notas-tocadas'); // linhas do cérebro e bolha do palco
 const OCUPADO_ESTADO = new Set(['pensando', 'trabalhando']);
 const INTERROMPE = new Set(['claude', 'codex']); // agentes em que o maestro pode interromper (Esc para o turno e o Engram percebe)
-const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'remover_agente', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
+const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'remover_agente', 'interromper', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
 // as cores dos setores, as mesmas da tela (src/tela/js/setores.js)
 const CORES_SETOR = { violeta: '#8b7bff', ciano: '#38d6f5', magenta: '#e879f9', ambar: '#ffc857', verde: '#4ade9f', coral: '#ff7a6b' };
 const PESSOA = 'pessoa'; // remetente das mensagens que a pessoa digita na vista Conversa
@@ -701,20 +701,24 @@ class Janelas {
       return `Não interrompi: ${nome} está parado numa pergunta do terminal${j.pergunta?.texto ? ` ("${j.pergunta.texto}")` : ''}. Um Esc ali responderia a pergunta, e ela é da pessoa. Nada foi mandado. Se a ordem continua valendo, use enviar: ela entra quando a pessoa responder.`;
     }
     if (j.entregando) return `Não interrompi: uma mensagem estava sendo colada no terminal de ${nome} agora. Tente de novo em alguns segundos.`;
-    if (!this.estaTrabalhando(j)) {
+    // só o estado decide (a tela pode mostrar trabalho antes do gancho: aí o enviar colaria a ordem e o Esc a descartaria)
+    if (!OCUPADO_ESTADO.has(j.estado)) {
       const r = this.entregarA(de, alvo, mensagem);
       return r.ok ? `${nome} não estava no meio de um turno: não precisei interromper. ${r.texto}` : r.texto;
     }
     // o turno que vai parar, e a mensagem que talvez ainda estivesse entrando (o Esc a descarta)
     const turno = this.cerebro.ultimaRecebida(alvo);
     const entrando = j.aguardando ? { ...j.aguardando } : null;
-    if ((entrando?.de || turno?.de) === PESSOA) return `Não interrompi: ${nome} está trabalhando num pedido da pessoa. Só ela para esse turno. Se a ordem continua valendo, use enviar.`;
+    if (j.turnoDireto || (entrando?.de || turno?.de) === PESSOA) return `Não interrompi: ${nome} está trabalhando num pedido da pessoa${j.turnoDireto ? ', digitado direto no terminal' : ''}. Só ela para esse turno. Nada foi mandado. Se a ordem continua valendo, use enviar.`;
     const r = this.entregarA(de, alvo, mensagem);
     if (!r.ok) return r.texto;
-    // a ordem nova vai para a frente da fila: é a primeira a entrar quando ele parar
-    const i = j.caixa.findIndex(([n]) => n === r.n);
-    if (i > 0) j.caixa.unshift(...j.caixa.splice(i, 1));
-    const atras = j.caixa.length - 1;
+    // a fila passa a ser: as mensagens da pessoa (ela manda mais que o maestro), a ordem nova e as dos agentes, cada
+    // grupo na ordem em que estava
+    const nova = j.caixa.filter(([n]) => n === r.n);
+    const pessoa = j.caixa.filter(([n, quem]) => n !== r.n && quem === PESSOA);
+    const agentes = j.caixa.filter(([n, quem]) => n !== r.n && quem !== PESSOA);
+    j.caixa.splice(0, j.caixa.length, ...pessoa, ...nova, ...agentes);
+    const daPessoa = pessoa.length, atras = agentes.length;
     this.interromper(alvo);
     try { this.tarefas?.diario?.registrar({ de: this.nomeDe(de), para: nome, estado: 'interrompeu', resumo: mensagem.replace(/\s+/g, ' ').slice(0, 200) }); } catch { /* o diário nunca atrapalha */ }
     const sobre = (m, rotulo) => {
@@ -725,15 +729,17 @@ class Janelas {
     };
     let perdas = sobre(turno, 'O turno interrompido era');
     if (entrando && entrando.n !== turno?.n) perdas += `${sobre({ ...entrando, quando: this.cerebro.mensagemQuando?.(entrando.n) }, 'O Esc também descartou')} Ela não volta sozinha: mande de novo ou dê a tarefa por resolvida.`;
-    const fila = atras ? ` Depois dela entram as ${atras === 1 ? 'outra mensagem que já estava' : `${atras} mensagens que já estavam`} na fila.` : '';
+    const antes = daPessoa ? ` Antes dela entra${daPessoa === 1 ? ' 1 mensagem' : `m ${daPessoa} mensagens`} da pessoa que já ${daPessoa === 1 ? 'estava' : 'estavam'} na fila.` : '';
+    const fila = `${antes}${atras ? ` Depois dela entram as ${atras === 1 ? 'outra mensagem que já estava' : `${atras} mensagens que já estavam`} na fila.` : ''}`;
+    const codex = j.provedor === 'codex' ? ' No Codex o Engram não vê o que a pessoa digita direto no terminal: se ela tinha pedido algo ali, o turno interrompido era dela, e vale avisá-la.' : '';
     // espera ele parar (o Engram percebe em ~1,2 s) para dizer o que aconteceu
     const ate = Date.now() + espera;
     while (Date.now() < ate && this.ativas.get(alvo) === j && OCUPADO_ESTADO.has(j.estado) && !j.entregando) await new Promise(ok => setTimeout(ok, 250));
     const parou = !OCUPADO_ESTADO.has(j.estado) || j.entregando || !j.caixa.some(([n]) => n === r.n);
     const inicio = parou
-      ? `Interrompi ${nome}: ele parou, e a sua mensagem nº ${r.n} entra agora, na frente da fila.`
-      : `Mandei o Esc a ${nome}, mas ele ainda não parou. A sua mensagem nº ${r.n} está na frente da fila e entra quando ele parar. Se continuar trabalhando, veja com ver_tela ou peça à pessoa o botão Parar.`;
-    return `${inicio}${fila}${perdas} Se alguém tinha digitado direto no terminal dele, isso pode entrar antes. Interromper deixa pela metade o que ele fazia (um arquivo, um commit): confira com ele.`;
+      ? `Interrompi ${nome}: ele parou, e a sua mensagem nº ${r.n} entra agora${daPessoa ? '' : ', na frente da fila'}.`
+      : `Mandei o Esc a ${nome}, mas ele ainda não parou. A sua mensagem nº ${r.n} está ${daPessoa ? 'na fila, logo depois das da pessoa,' : 'na frente da fila'} e entra quando ele parar. Se continuar trabalhando, veja com ver_tela ou peça à pessoa o botão Parar.`;
+    return `${inicio}${fila}${perdas}${codex} Se alguém tinha digitado direto no terminal dele, isso pode entrar antes. Interromper deixa pela metade o que ele fazia (um arquivo, um commit): confira com ele.`;
   }
 
   marcarInterrupcao(j) {
@@ -2156,6 +2162,7 @@ class Janelas {
     const texto = tentativas || comando ? naFila : naFila + this.avisoDeCerebro(j.id); // na recolocação o aviso já está no texto
     j.escrever(COLAR_INICIO + texto.replace(/\r\n/g, '\n') + COLAR_FIM);
     j.ultimaColada = texto;
+    j.turnoDireto = false; // o turno que começa é de uma mensagem do Engram, não de algo digitado direto no terminal
     j.estado = 'pensando'; // até o gancho confirmar, ninguém mais cola por cima
     j.teveTurno = true;
     const a = this.provedores.adaptador(j.provedor) || {};
@@ -2206,6 +2213,10 @@ class Janelas {
     }
     if (estado) { j.estado = estado; this.cerebro.sessaoEstado(id, estado); }
     if (evento === 'SessionStart' || evento === 'UserPromptSubmit') j.pergunta = null;
+    // pedido sem colagem do Engram esperando confirmação: a pessoa digitou direto no terminal (o turno é dela). O gancho
+    // atrasado do pedido que acabou de ser interrompido não conta.
+    if (evento === 'UserPromptSubmit') j.turnoDireto = !j.aguardando && !j.entregando && Date.now() - Math.max(j.interrompidoEm || 0, j.paradaEm || 0) > 10_000;
+    else if (evento === 'Stop' || evento === 'SessionStart') j.turnoDireto = false;
     if (evento === 'UserPromptSubmit' || evento === 'Stop') j.aguardando = null; // a mensagem entrou
     if (evento === 'SessionStart') j.prontaEm = Date.now();
     j.aposResposta = 0; // chegou um gancho: o estado volta a vir deles
@@ -2517,4 +2528,4 @@ function resumoEvento(evento, ferramenta, e, mensagem) {
   return `${nome} ${alvo}`.trim().slice(0, 200);
 }
 
-module.exports = { Janelas, posicaoValida, palcoValido, acharLugar, caixaDe, mascarar, MotorErro, VARIAVEIS_FORA };
+module.exports = { Janelas, FERRAMENTAS_TIME, posicaoValida, palcoValido, acharLugar, caixaDe, mascarar, MotorErro, VARIAVEIS_FORA };
