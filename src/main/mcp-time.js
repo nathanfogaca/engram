@@ -129,7 +129,10 @@ function ferramentas(janelas) {
 
 /** O fluxo do pedido: no formato raso (nome, blocos e ligacoes no topo; arquivos em string) ou no antigo ({ fluxo: {...} }). Os arquivos viram lista. */
 function fluxoDoPedido(a) {
-  const f = a.fluxo && typeof a.fluxo === 'object' ? a.fluxo : { id: a.id, nome: a.nome, blocos: a.blocos, ligacoes: a.ligacoes };
+  // modelo pequeno manda lista ou objeto como texto JSON ("blocos": "[{...}]"): tenta ler antes de desistir
+  const lerJson = v => { if (typeof v !== 'string' || !/^\s*[[{]/.test(v)) return v; try { return JSON.parse(v); } catch { return v; } };
+  a = { ...a, fluxo: lerJson(a.fluxo), blocos: lerJson(a.blocos), ligacoes: lerJson(a.ligacoes) };
+  const f = a.fluxo && typeof a.fluxo === 'object' ? { ...a.fluxo, blocos: lerJson(a.fluxo.blocos), ligacoes: lerJson(a.fluxo.ligacoes) } : { id: a.id, nome: a.nome, blocos: a.blocos, ligacoes: a.ligacoes };
   const arquivos = v => (Array.isArray(v) ? v : String(v || '').split(/[,;\n]/)).map(x => String(x).trim()).filter(Boolean);
   return { ...f, blocos: (Array.isArray(f.blocos) ? f.blocos : []).map(b => (b && typeof b === 'object' ? { ...b, arquivos: arquivos(b.arquivos) } : b)) };
 }
