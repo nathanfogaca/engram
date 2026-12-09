@@ -745,6 +745,10 @@ textarea#sql:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4
 .dlg header h2 { margin: 0 0 4px; font-size: 21px; letter-spacing: -.2px; }
 .dlg header p { margin: 0; font-size: 13px; }
 .dlg footer { display: flex; justify-content: flex-end; gap: 10px; }
+/* Novo agente: o corpo rola e os botões ficam sempre à vista (a lista de modelos do OpenCode é longa) */
+#dlg-agente { max-height: calc(100vh - 32px); overflow: hidden; }
+#form-agente { max-height: calc(100vh - 34px); overflow-y: auto; padding-bottom: 0; scrollbar-width: thin; }
+#form-agente footer { position: sticky; bottom: 0; z-index: 2; margin: 0 -24px; padding: 14px 24px 22px; background: rgb(var(--superficie)); border-top: 1px solid rgb(var(--tinta) / .06); }
 .campo { display: grid; gap: 8px; font-size: 12px; color: var(--discreto); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
 .campo input {
   height: 42px; padding: 0 14px; border-radius: 12px; outline: none; font-size: 15px; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--texto);
@@ -1568,6 +1572,8 @@ textarea#sql:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4
   .aviso { border-radius: 9px; }
   /* no diálogo a moldura grossa é sombra, para não mudar a medida (a borda de 3 px cortava o rodapé) */
   .dlg { border: 1px solid var(--k); border-radius: 12px; box-shadow: 0 0 0 2px var(--k), 0 8px 0 2px rgb(11 23 16 / .28); }
+  /* o diálogo aqui é liso (superficie-alta), então o rodapé fixo do Novo agente tem o mesmo tom */
+  #form-agente footer { background: rgb(var(--superficie-alta)); }
   .dlg header h2 { font-family: var(--mon-fonte); font-variation-settings: "wght" 700, "wdth" 92; }
   .tema-cartao { border-width: 2px; }
 
