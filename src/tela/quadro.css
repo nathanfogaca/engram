@@ -148,3 +148,33 @@ body.folha-aberta .avisos { bottom: calc(52vh + 96px); }
 .q-tarefa.parada { background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c-devolvida) 7%, transparent) 0 8px, transparent 8px 16px), linear-gradient(180deg, rgb(var(--superficie-alta) / .95), rgb(var(--superficie) / .95)); }
 .q-tags .parada-t { color: color-mix(in srgb, var(--c-devolvida) 78%, var(--texto, #fff)); background: color-mix(in srgb, var(--c-devolvida) 16%, transparent); border: 1px solid color-mix(in srgb, var(--c-devolvida) 42%, transparent); font-weight: 600; }
 #q-leitura .bloco.parada { border-color: color-mix(in srgb, var(--c-devolvida) 45%, transparent); background: color-mix(in srgb, var(--c-devolvida) 8%, transparent); }
+
+/* tema claro: a folha do quadro segue o tema (fundo claro, texto escuro). Só aqui: aurora, souls e Monstrinhos ficam como estão. */
+:root[data-tema="claro"] {
+  & .folha { background: linear-gradient(180deg, rgb(255 255 255 / .96), rgb(238 241 247 / .98)); box-shadow: 0 -20px 60px rgb(15 23 42 / .18), 0 0 0 1px rgb(var(--acento1) / .14); }
+  & .folha-cab h2, & .q-contadores b, & .q-quem .p, & .q-assunto { color: var(--texto-forte); }
+  & .q-abas, & .q-filtro, & .q-contadores span, & .q-fechar, & .q-caixa { background: rgb(15 23 42 / .05); }
+  & .q-abas button.on { color: var(--texto-forte); background: linear-gradient(180deg, rgb(var(--acento1) / .32), rgb(var(--acento1) / .18)); box-shadow: none; }
+  & .q-filtro button.on { background: rgb(15 23 42 / .12); color: var(--texto-forte); }
+  & .q-fechar:hover, & .q-acoes button:hover { background: rgb(15 23 42 / .1); }
+  & .q-col { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 10%, transparent), rgb(15 23 42 / .02) 40%); }
+  & .q-col h3 { color: color-mix(in srgb, var(--c) 62%, #0b1220); }
+  & .q-tarefa { background: linear-gradient(180deg, #fff, #f6f8fc); border-color: rgb(15 23 42 / .12); box-shadow: inset 3px 0 0 var(--tc), 0 4px 14px rgb(15 23 42 / .12); }
+  & .q-tarefa:hover { box-shadow: inset 3px 0 0 var(--tc), 0 0 0 1px color-mix(in srgb, var(--tc) 45%, transparent), 0 8px 22px rgb(15 23 42 / .18); }
+  & .q-tarefa.parada { background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c-devolvida) 12%, transparent) 0 8px, transparent 8px 16px), linear-gradient(180deg, #fff, #f6f8fc); }
+  & .q-tags span { background: rgb(15 23 42 / .07); }
+  & .q-tags .setor-t { color: color-mix(in srgb, var(--sc) 60%, #0b1220); }
+  & .q-tags .parada-t { color: #8a5a00; background: rgb(245 196 81 / .25); border-color: rgb(180 120 0 / .45); }
+  & .q-dev { color: #5c3d00; background: rgb(255 200 87 / .22); border-color: rgb(180 120 0 / .4); }
+  & .q-dev b, & .q-dev strong { color: #3d2800; }
+  & .q-tarefa.entregue .q-dev { color: #0b4a2c; background: rgb(74 222 159 / .18); border-color: rgb(5 150 105 / .4); }
+  & .q-acoes button { background: rgb(15 23 42 / .05); }
+  & .q-acoes .ok { background: linear-gradient(90deg, #4ade9f, #9af5c9); box-shadow: 0 4px 12px rgb(5 150 105 / .3); }
+  & .q-leitura { background: rgb(255 255 255 / .97); border-color: rgb(180 120 0 / .5); box-shadow: 0 0 40px -12px rgb(180 120 0 / .5), 0 24px 60px rgb(15 23 42 / .25); }
+  & .q-leitura .bloco { background: rgb(15 23 42 / .05); }
+  & .q-leitura .bloco.dev { background: rgb(255 200 87 / .2); border-color: rgb(180 120 0 / .4); color: #3d2800; }
+  & #q-leitura .bloco.parada { background: rgb(255 200 87 / .18); }
+  & .q-nota { background: rgb(15 23 42 / .04); }
+  & .q-neur { background: radial-gradient(circle, #fff, var(--c-delegada) 60%); }
+  & .btn-quadro kbd { color: var(--discreto); }
+}
