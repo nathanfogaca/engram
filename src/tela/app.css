@@ -2524,6 +2524,7 @@ textarea#sql:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4
   /* o topo deixa o lugar do botão Arquivos (que aqui flutua sobre a conversa): o primeiro item nunca fica atrás dele */
   .conv-rolo { padding: 44px 24px 62px; will-change: scroll-position; }
   .conv-arq { border-bottom: 0; }
+  .conversa:has(.conv-arq-grade:not([hidden])) .conv-rolo { padding-top: 20px; } /* grade aberta: a faixa entra no fluxo, o lugar do botão sobra */
   .conv-md a { color: #7a1c0e; }
   .conversa :is(.conv-de b, .conv-selo) { color: color-mix(in srgb, var(--de) 16%, #0d0d0d); }
   .conversa .conv-selo { border-color: color-mix(in srgb, var(--de) 50%, #0d0d0d); }
