@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const ID_VALIDO = /^[\w.:/@[\]-]{1,100}$/;
+const ID_VALIDO = /^\w[\w.:/@[\]-]{0,99}$/; // não começa com "-": `--model -x` seria lido como opção
 const DIA = 24 * 3600 * 1000;
 const MAX_POR_AGENTE = 200;
 
@@ -47,13 +47,13 @@ class CatalogoModelos {
   }
 
   /** A lista atual do agente (sem o "Padrão"), ou null se nunca veio nada: aí vale a embutida. */
-  lista(agente) { return this.dados[agente]?.modelos || null; }
+  lista(agente) { const l = this.dados[agente]?.modelos; return l?.length ? l : null; }
 
   carregar() {
     try {
       const j = JSON.parse(fs.readFileSync(this.arquivo, 'utf8'));
       for (const [ag, v] of Object.entries(j.agentes || {})) {
-        if (this.fontes[ag] && Array.isArray(v?.modelos)) this.dados[ag] = { buscado: Number(v.buscado) || 0, modelos: v.modelos.filter(m => m && ID_VALIDO.test(String(m.id))).slice(0, MAX_POR_AGENTE) };
+        if (this.fontes[ag] && Array.isArray(v?.modelos)) this.dados[ag] = { buscado: Number(v.buscado) || 0, tentado: Number(v.tentado) || 0, modelos: v.modelos.filter(m => m && ID_VALIDO.test(String(m.id))).slice(0, MAX_POR_AGENTE) };
       }
     } catch { /* sem arquivo ou ilegível: começa vazio */ }
   }
@@ -73,21 +73,26 @@ class CatalogoModelos {
     this.atualizando = (async () => {
       let mudou = false;
       for (const ag of Object.keys(this.fontes)) {
-        if (!forcar && this.dados[ag] && Date.now() - this.dados[ag].buscado < DIA) continue;
+        const d = this.dados[ag];
+        // quem nunca deu certo (sem login, sem rede, sem o cache) também espera um dia para tentar de novo
+        if (!forcar && d && Date.now() - Math.max(d.buscado, d.tentado || 0) < DIA) continue;
         try {
           const brutos = await this.fontes[ag]();
           const lista = this.montar(ag, brutos);
-          if (!lista.length) continue; // fonte vazia ou sem o CLI: fica a última lista boa
-          const igual = JSON.stringify(lista) === JSON.stringify(this.dados[ag]?.modelos);
-          this.dados[ag] = { buscado: Date.now(), modelos: lista };
+          if (!lista.length) { this.tentou(ag); continue; } // fonte vazia ou sem o CLI: fica a última lista boa
+          const igual = JSON.stringify(lista) === JSON.stringify(d?.modelos);
+          this.dados[ag] = { buscado: Date.now(), tentado: 0, modelos: lista };
           if (!igual) mudou = true;
-        } catch (e) { this.registrar(`modelos de ${ag}: ${e.message}`); }
+        } catch (e) { this.tentou(ag); this.registrar(`modelos de ${ag}: ${e.message}`); }
       }
       this.salvar();
       if (mudou) { try { this.aoMudar(); } catch { /* a tela se atualiza na próxima */ } }
     })().finally(() => { this.atualizando = null; });
     return this.atualizando;
   }
+
+  /** Marca a tentativa que não deu lista, mantendo a última boa (se houver). */
+  tentou(ag) { this.dados[ag] = { buscado: this.dados[ag]?.buscado || 0, modelos: this.dados[ag]?.modelos || [], tentado: Date.now() }; }
 
   /** Ao abrir o Engram e, depois, de hora em hora confere se passou um dia. Não segura o processo aberto. */
   iniciar() {

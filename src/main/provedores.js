@@ -11,7 +11,7 @@ const { CatalogoModelos } = require('./modelos');
 const CASA = os.homedir();
 const LOCAL = process.env.LOCALAPPDATA || path.join(CASA, 'AppData', 'Local');
 const toml = s => JSON.stringify(String(s)); // string TOML básica (os escapes do JSON valem em TOML)
-const MODELO_LIVRE = /^[\w.:/@[\]-]{1,100}$/;
+const MODELO_LIVRE = /^\w[\w.:/@[\]-]{0,99}$/; // não começa com "-": `--model -x` seria lido como opção
 
 /** Nome da variável que leva um valor de MCP até a janela (o arquivo e a linha de comando só citam o nome). */
 function variavel(env, i, chave, valor) {
