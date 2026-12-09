@@ -21,7 +21,7 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
 
   rota('GET', '/api/estado', () => ({
     versao,
-    modelos: provedores.adaptador('claude').modelos(),
+    modelos: provedores.modelosDe('claude'),
     provedores: provedores.resumo(),
     mcps: mcps.estado.servidores.filter(s => s.ativo).map(s => ({ id: s.id, nome: s.nome, agentes: s.agentes })),
     papeis: Object.entries(cfg.papeis).map(([id, p]) => ({ id, nome: p.nome, resumo: p.resumo || '' })),

@@ -25,7 +25,27 @@ const MAX_LEITURA = 16 * 1024 * 1024; // por volta; a conversa enorme é lida em
 
 const dois = n => String(n).padStart(2, '0');
 const diaDe = d => `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
-const vazio = () => ({ entrada: 0, cache_escrita: 0, cache_lida: 0, saida: 0, custo: 0, sem_preco: 0, respostas: 0 });
+const vazio = () => ({ entrada: 0, cache_escrita: 0, cache_lida: 0, saida: 0, custo: 0, sem_preco: 0, estimado: 0, respostas: 0 });
+
+/** "claude-fable-5-3" → { familia: 'fable', versao: 5.3 }; sem número de versão, null. A data no fim (20251001) não conta. */
+function familiaVersao(id) {
+  const m = /^(?:[a-z]+\/)?(?:claude-)?([a-z]+(?:-[a-z]+)*?)-(\d+)(?:[-.](\d{1,2}))?(?![\d])/.exec(String(id));
+  return m ? { familia: m[1], versao: Number(m[2]) + Number(m[3] || 0) / 100 } : null;
+}
+
+/** O preço da versão mais próxima da mesma família na tabela (empate: a mais antiga, que costuma custar mais). Nada se inventa: família sem preço na tabela dá null. */
+function precoDaFamilia(id, tabela) {
+  const alvo = familiaVersao(id);
+  if (!alvo) return null;
+  let melhor = null;
+  for (const [k, v] of Object.entries(tabela)) {
+    const f = familiaVersao(k);
+    if (!f || f.familia !== alvo.familia) continue;
+    const d = Math.abs(f.versao - alvo.versao);
+    if (!melhor || d < melhor.d || (d === melhor.d && f.versao < melhor.versao)) melhor = { d, versao: f.versao, v };
+  }
+  return melhor?.v || null;
+}
 
 function somar(alvo, t) { for (const k of Object.keys(alvo)) alvo[k] += t[k] || 0; }
 
@@ -35,21 +55,28 @@ class Uso {
     this.sessoes = new Map(); // id → { caminho, lido, ids: Set, total, dias: Map, modelo, provedor }
   }
 
-  /** O preço do modelo: o do config (precos) ou o da tabela; aceita nome com sufixo ([1m], data...). */
-  preco(modelo) {
-    const m = String(modelo || '').toLowerCase().replace(/\[.*?\]/g, '').trim();
+  /** O preço do modelo: o do config (precos) ou o da tabela; aceita nome com sufixo ([1m], data...). Sem o id exato, ver precoDaFamilia. */
+  preco(modelo) { return this.precoComOrigem(modelo)?.preco || null; }
+
+  /** { preco, estimado }: `estimado` quando o preço é herdado da versão mais próxima da mesma família (modelo novo sem preço na tabela). */
+  precoComOrigem(modelo) {
+    const m = String(modelo || '').toLowerCase().replace(/\[.*?\]/g, '').replace(/^[a-z0-9.-]+\//, '').trim(); // sem o "provedor/" do OpenCode
     const proprios = this.cfg.precos || {};
     const tabela = { ...PRECOS, ...proprios };
-    if (tabela[m]) return tabela[m];
-    const chave = Object.keys(tabela).sort((a, b) => b.length - a.length).find(k => m.startsWith(k));
-    return chave ? tabela[chave] : null;
+    if (tabela[m]) return { preco: tabela[m], estimado: false };
+    // o prefixo vale para sufixo (data, [1m]); "fable-5-3" NÃO é o "fable-5" com sufixo: o que sobra não pode ser mais um número de versão
+    const chave = Object.keys(tabela).sort((a, b) => b.length - a.length).find(k => m.startsWith(k) && !/^[-.]\d{1,2}(?!\d)/.test(m.slice(k.length)));
+    if (chave) return { preco: tabela[chave], estimado: false };
+    const herdado = precoDaFamilia(m, tabela);
+    return herdado ? { preco: herdado, estimado: true } : null;
   }
 
   /** Os tokens de uma resposta, já com o custo. `t`: { entrada, cache_escrita_5m, cache_escrita_1h, cache_lida, saida }. */
   conta(modelo, t) {
-    const p = this.preco(modelo);
+    const o = this.precoComOrigem(modelo);
+    const p = o?.preco;
     const escrita = (t.cache_escrita_5m || 0) + (t.cache_escrita_1h || 0);
-    const r = { entrada: t.entrada || 0, cache_escrita: escrita, cache_lida: t.cache_lida || 0, saida: t.saida || 0, custo: 0, sem_preco: 0, respostas: 1 };
+    const r = { entrada: t.entrada || 0, cache_escrita: escrita, cache_lida: t.cache_lida || 0, saida: t.saida || 0, custo: 0, sem_preco: 0, respostas: 1, estimado: o?.estimado ? 1 : 0 };
     if (p) {
       const [e, s, l] = p;
       r.custo = (r.entrada * e + (t.cache_escrita_5m || 0) * e * 1.25 + (t.cache_escrita_1h || 0) * e * 2 + r.cache_lida * (l ?? e * 0.1) + r.saida * s) / 1e6;
@@ -244,4 +271,4 @@ class Uso {
   }
 }
 
-module.exports = { Uso, PRECOS };
+module.exports = { Uso, PRECOS, familiaVersao, precoDaFamilia };

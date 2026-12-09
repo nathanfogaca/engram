@@ -751,7 +751,7 @@ textarea#sql:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4
   background: rgb(var(--poco) / .3); border: 1px solid var(--borda); transition: border-color .25s, box-shadow .25s;
 }
 .campo input:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4px rgb(var(--acento1) / .14); }
-.opcoes-modelo { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+.opcoes-modelo { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; max-height: min(280px, 22vh); overflow-y: auto; scrollbar-width: thin; }
 .op {
   --cor: #a5b4fc;
   position: relative; display: grid; gap: 2px; padding: 12px; border-radius: 14px; cursor: pointer; text-transform: none; letter-spacing: 0;

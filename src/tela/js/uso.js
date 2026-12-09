@@ -97,7 +97,7 @@ export class PainelUso {
           el("small", { text: porCusto ? "parte = do custo estimado deste plano" : "parte = dos tokens lidos (o Codex não tem preço)" })),
         ...p.linhas.map(l => el("div", { class: "uso-j-linha" },
           el("span", { class: "nm", text: l.nome }),
-          el("span", { class: "n", text: porCusto ? `${dolarFino(l.custo)}${l.sem_preco ? "+" : ""}` : `${tokens(l.tokens)} tok` }),
+          el("span", { class: "n", text: porCusto ? `${l.estimado ? "≈ " : ""}${dolarFino(l.custo)}${l.sem_preco ? "+" : ""}` : `${tokens(l.tokens)} tok`, title: l.estimado ? "inclui modelo sem preço na tabela: usa a versão mais próxima da mesma família" : "" }),
           el("span", { class: "n", text: `${Math.round(l.parte * 100)}%`, title: l.sessoes > 1 ? `${l.sessoes} sessões somadas` : "" }),
           el("span", { class: "bar" }, el("i", { style: { width: `${Math.max(2, l.parte * 100)}%` } }))))));
     }
@@ -143,10 +143,10 @@ export class PainelUso {
         r.replaceChildren(nome, el("span", { class: "span-sem", title: this.explicacao, text: "sem medidor: este agente ainda não grava a conversa num arquivo que o Engram lê" }));
       } else {
         const v = u || ZERO;
-        const campos = [tokens(v.entrada), tokens(v.cache_lida), tokens(v.cache_escrita), tokens(v.saida), soTokens(v) ? "só tokens" : v.sem_preco ? `${dolar(v.custo)}+` : dolar(v.custo)];
+        const campos = [tokens(v.entrada), tokens(v.cache_lida), tokens(v.cache_escrita), tokens(v.saida), soTokens(v) ? "só tokens" : `${v.estimado ? "≈ " : ""}${dolar(v.custo)}${v.sem_preco ? "+" : ""}`];
         const celulas = r.querySelectorAll(".n");
         if (novo || !celulas.length || r.querySelector(".span-sem")) {
-          r.replaceChildren(nome, ...campos.map((t, j) => el("span", { class: `n${j === 4 ? " custo" : ""}`, text: t, title: j === 4 ? NOTA_CUSTO : "" })), el("span", { class: "bar" }, el("i")));
+          r.replaceChildren(nome, ...campos.map((t, j) => el("span", { class: `n${j === 4 ? " custo" : ""}`, text: t, title: j === 4 ? `${NOTA_CUSTO}${v.estimado ? " O \"≈\" marca modelo novo sem preço na tabela: o valor usa a versão mais próxima da mesma família." : ""}` : "" })), el("span", { class: "bar" }, el("i")));
         } else {
           r.querySelector(".qm").replaceWith(nome);
           celulas.forEach((e, j) => { if (e.textContent !== campos[j]) { e.textContent = campos[j]; e.classList.remove("sobe"); void e.offsetWidth; if (!movimentoReduzido) e.classList.add("sobe"); } });

@@ -90,7 +90,7 @@ async function iniciarNucleo() {
   const token = config.tokenLocal();
   const db = banco.abrir(c.banco);
   const cofre = new Cofre({ dados: c.dados, safeStorage });
-  const provedores = new Provedores({ cfg, cofre, salvarConfig: config.salvar, registrar: config.registrar });
+  const provedores = new Provedores({ cfg, cofre, salvarConfig: config.salvar, registrar: config.registrar, dados: c.dados });
   const mcps = new Mcps({ dados: c.dados, cofre, cfg, provedores, registrar: config.registrar });
   // cérebro remoto: os agentes o enxergam pelo nome do MCP cadastrado com o mesmo endereço
   if (cfg.cerebro.fonte === 'remoto') { const m = mcps.porUrl(cfg.cerebro.url); if (m) cfg.cerebro.servidor = m.id; }
@@ -187,6 +187,7 @@ async function iniciarNucleo() {
   const atualizador = new Atualizador({ cfg, registrar: config.registrar, avisar, janela: () => janela, aoInstalar: () => { saindo = true; } });
   atualizador.iniciar();
   provedores.todos().then(() => avisar({ tipo: 'contas' })).catch(() => {}); // já deixa o login de cada um conferido
+  provedores.iniciarModelos(() => avisar({ tipo: 'contas' })); // a lista de modelos dos CLIs: ao abrir e uma vez por dia
   const escolherArquivo = async ({ titulo, filtros, pasta }) => {
     const r = await dialog.showOpenDialog(janela, { title: titulo, properties: [pasta ? 'openDirectory' : 'openFile'], filters: pasta ? undefined : filtros });
     return r.canceled ? null : r.filePaths[0];

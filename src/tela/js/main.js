@@ -338,6 +338,7 @@ function atualizarProvedores(dados) {
   for (const d of dados || []) {
     const p = app.provedores.find(x => x.id === d.id);
     if (p) Object.assign(p, { instalado: d.instalado, conectado: d.conectado, modelos: d.modelos });
+    if (d.id === "claude" && d.modelos) app.modelos = d.modelos;
   }
   // pontinhos no botão Contas: um por agente instalado, aceso se tem login
   $("#contas-pontos").replaceChildren(...app.provedores.filter(p => p.instalado).map(p =>
