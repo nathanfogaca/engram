@@ -4,11 +4,18 @@
 
 const VERSAO_MAXIMA = '2025-06-18';
 
+/** Os ids da lista atual do agente; lista muito longa (OpenCode) mostra só os primeiros: qualquer id do CLI vale. */
+function modelosCurtos(modelos) {
+  const ids = modelos.map(m => m.id).filter(Boolean);
+  if (!ids.length) return 'só o padrão';
+  return ids.length > 25 ? `${ids.slice(0, 25).join(', ')} (e mais ${ids.length - 25}; qualquer id aceito pelo CLI vale)` : ids.join(', ');
+}
+
 function ferramentas(janelas) {
   const papeis = Object.keys(janelas.cfg.papeis).filter(p => p !== 'maestro');
   // agentes instalados neste computador e os modelos de cada um (para o maestro escolher)
   const agentes = janelas.provedores.resumo().filter(p => p.instalado);
-  const opcoes = agentes.map(p => `${p.id} (${p.nome}): ${p.modelos.map(m => m.id).filter(Boolean).join(', ') || 'só o padrão'}`).join('; ');
+  const opcoes = agentes.map(p => `${p.id} (${p.nome}): ${modelosCurtos(p.modelos)}`).join('; ');
   const objeto = (props, obrig = []) => ({ type: 'object', properties: props, required: obrig, additionalProperties: false });
   return [
     { name: 'equipe', description: 'Mostra quem você é no Engram e os colegas ligados a você por uma linha no palco: nome, papel, modelo, estado ("esperando a pessoa" = parado numa pergunta do terminal, com a pergunta e desde quando: só a pessoa responde) e o que cada um está fazendo (a tarefa atual ou a última e quem mandou, há quanto tempo e a última ação). Só com esses colegas dá para falar.', inputSchema: objeto({}), annotations: { readOnlyHint: true } },

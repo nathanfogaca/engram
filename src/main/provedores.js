@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFile, execFileSync } = require('node:child_process');
+const { CatalogoModelos } = require('./modelos');
 
 const CASA = os.homedir();
 const LOCAL = process.env.LOCALAPPDATA || path.join(CASA, 'AppData', 'Local');
@@ -94,16 +95,7 @@ const ADAPTADORES = {
     conversa: 'codex',
     ocupado: /esc to interrupt/i,
     pergunta: /enter to (confirm|submit|continue)|esc to skip|Allow the .{1,80} to run|Would you like to (run|make) the following|Do you trust the contents/i,
-    modelos() {
-      const lista = [{ id: '', nome: 'Padrão do Codex' }];
-      try {
-        const cache = JSON.parse(fs.readFileSync(path.join(process.env.CODEX_HOME || path.join(CASA, '.codex'), 'models_cache.json'), 'utf8'));
-        for (const m of (cache.models || []).filter(x => x.visibility === 'list').sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99))) {
-          lista.push({ id: m.slug, nome: m.display_name || m.slug });
-        }
-      } catch { /* sem cache: fica o padrão e o campo livre */ }
-      return lista;
-    },
+    modelos: () => [{ id: '', nome: 'Padrão do Codex' }], // os de verdade vêm do cache do próprio Codex (modelos.js)
     async status(exe) {
       const r = await rodar(exe, ['login', 'status']);
       const t = `${r.saida}\n${r.erro}`;
@@ -340,12 +332,32 @@ function comandoExecutavel(comando) {
 }
 
 class Provedores {
-  constructor({ cfg, cofre, salvarConfig, registrar }) {
+  constructor({ cfg, cofre, salvarConfig, registrar, dados }) {
     this.cfg = cfg;
     this.cofre = cofre;
     this.salvarConfig = salvarConfig;
     this.registrar = registrar;
     this.cache = new Map(); // id -> { quando, info }
+    // a lista de modelos vem dos CLIs (modelos.js); a de cada adaptador, aqui em cima, é a embutida (nomes, resumos e o plano B)
+    this.catalogo = new CatalogoModelos({
+      arquivo: dados ? path.join(dados, 'modelos.json') : path.join(os.tmpdir(), 'engram-modelos.json'),
+      conhecidos: Object.fromEntries(Object.entries(ADAPTADORES).map(([id, a]) => [id, a.modelos()])),
+      comando: id => this.comando(id), rodar, registrar,
+    });
+  }
+
+  /** Atualiza a lista de modelos ao abrir e uma vez por dia; `aoMudar` roda quando ela muda. */
+  iniciarModelos(aoMudar) { this.catalogo.aoMudar = aoMudar; this.catalogo.iniciar(); }
+
+  /** Os modelos do agente: o "Padrão" e depois a lista atual (dos CLIs) ou, sem ela, a embutida. */
+  modelosDe(id) {
+    id = normalizarId(id);
+    const a = ADAPTADORES[id];
+    if (!a) return [];
+    const embutida = a.modelos();
+    const viva = this.catalogo.lista(id);
+    if (!viva?.length) return embutida;
+    return [embutida.find(m => m.id === '') || { id: '', nome: `Padrão do ${a.nome}` }, ...viva];
   }
 
   ids() { return Object.keys(ADAPTADORES); }
@@ -376,7 +388,7 @@ class Provedores {
   async info(id, forcar = false) {
     id = normalizarId(id);
     const guardado = this.cache.get(id);
-    if (!forcar && guardado && Date.now() - guardado.quando < 120_000) return guardado.info;
+    if (!forcar && guardado && Date.now() - guardado.quando < 120_000) return { ...guardado.info, modelos: this.modelosDe(id) };
     const a = ADAPTADORES[id];
     const cmd = this.comando(id);
     const info = {
@@ -385,7 +397,7 @@ class Provedores {
       pode_entrar: Array.isArray(a.entrar), pode_sair: Array.isArray(a.sair),
       chave: a.chave ? { rotulo: a.chave.rotulo, exemplo: a.chave.exemplo, site: a.chave.site } : null,
       modo: this.modoConta(id), tem_chave: false, conectado: false, como: null, conta: null, plano: null,
-      modelos: a.modelos(),
+      modelos: this.modelosDe(id),
     };
     if (a.chave) {
       try {
@@ -411,20 +423,19 @@ class Provedores {
     return this.ids().map(id => {
       const a = ADAPTADORES[id];
       const c = this.cache.get(id)?.info;
-      return { id, nome: a.nome, experimental: !!a.experimental, instalado: c ? c.instalado : !!this.comando(id), conectado: c ? c.conectado : null, modelos: a.modelos() };
+      return { id, nome: a.nome, experimental: !!a.experimental, instalado: c ? c.instalado : !!this.comando(id), conectado: c ? c.conectado : null, modelos: this.modelosDe(id) };
     });
   }
 
   modeloValido(id, modelo) {
     id = normalizarId(id);
     if (!modelo) return true;
-    return ADAPTADORES[id]?.modelos().some(m => m.id === modelo) || MODELO_LIVRE.test(modelo);
+    return this.modelosDe(id).some(m => m.id === modelo) || MODELO_LIVRE.test(modelo);
   }
 
   nomeModelo(id, modelo) {
     id = normalizarId(id);
-    const a = ADAPTADORES[id] || ADAPTADORES.claude;
-    return a.modelos().find(m => m.id === (modelo || ''))?.nome || modelo || 'padrão';
+    return this.modelosDe(ADAPTADORES[id] ? id : 'claude').find(m => m.id === (modelo || ''))?.nome || modelo || 'padrão';
   }
 
   /** Chave de API para injetar na janela (só no modo chave). */
