@@ -28,6 +28,7 @@ const CORES_SETOR = { violeta: '#8b7bff', ciano: '#38d6f5', magenta: '#e879f9', 
 const PESSOA = 'pessoa'; // remetente das mensagens que a pessoa digita na vista Conversa
 const MAX_BUFFER = 400_000;
 const TAMANHO_PADRAO = [700, 470];
+const FILEIRA_MAX = 5; // cartões por fileira num setor antes de ele abrir uma fileira nova (em vez de crescer para o lado)
 // o tamanho dos outros objetos do palco (src/tela/automacoes.css); a altura deles varia, então é aproximada
 const TAMANHO_AUTOMACAO = [300, 170], TAMANHO_POSTIT = [210, 160];
 const ETIQUETA_SETOR = 70; // a etiqueta com o nome do setor fica em cima da área
@@ -352,21 +353,34 @@ class Janelas {
    * guardada só para quando for retomada), os setores com a etiqueta em cima, as automações e os post-its.
    * `ignorar`: ids de cartões ou de setores que não contam (os que estão sendo mudados de lugar).
    */
-  ocupados({ ignorar = [], setores = true, extras = true, palco } = {}) {
+  ocupados({ ignorar = [], setores = true, extras = true, palco, comFechando = false } = {}) {
     if (!palco) throw new Error('ocupados: diga de qual palco'); // sem padrão: o palco da tela não é o do agente
     const fora = new Set(ignorar);
     const r = [];
     for (const id of this.ativas.keys()) {
       if (fora.has(id) || this.cerebro.palcoDe(id) !== palco) continue;
+      const fechando = this.fechando(id);
+      if (fechando && !comFechando) continue;
       const p = this.cerebro.posicao(id);
-      if (p) r.push({ x: p.x, y: p.y, w: p.w, h: p.h, tipo: 'cartao', id });
+      if (p) r.push({ x: p.x, y: p.y, w: p.w, h: p.h, tipo: 'cartao', id, ...(fechando ? { fechando: true } : {}) });
     }
+    // o lugar de um cartão que o criar_agente já escolheu e que ainda está abrindo (dois criar_agente seguidos)
+    for (const [, v] of this.reservas || []) if (v.palco === palco && Date.now() < v.ate) r.push({ ...v.lugar, tipo: 'cartao' });
     if (setores) for (const s of this.cerebro.setores(palco)) if (!fora.has(s.id)) r.push({ x: s.x, y: s.y - ETIQUETA_SETOR, w: s.w, h: s.h + ETIQUETA_SETOR, tipo: 'setor', id: s.id });
     if (extras && this.automacoes) {
       for (const a of this.automacoes.todas(palco)) r.push({ x: a.x, y: a.y, w: TAMANHO_AUTOMACAO[0], h: TAMANHO_AUTOMACAO[1], tipo: 'automacao' });
       for (const p of this.automacoes.postits(palco)) r.push({ x: p.x, y: p.y, w: TAMANHO_POSTIT[0], h: TAMANHO_POSTIT[1], tipo: 'postit' });
     }
     return r;
+  }
+
+  /**
+   * A janela recebeu o pedido de fechar e o processo ainda não saiu (o fechar é assíncrono): o lugar dela já está
+   * livre para um cartão novo (o maestro tira e cria logo em seguida). Passados 30 s sem sair, volta a ocupar.
+   */
+  fechando(id) {
+    const desde = this.fechandoDesde?.get(id);
+    return !!desde && Date.now() - desde < 30_000;
   }
 
   /** A posição guardada deste cartão bate em outro cartão aberto (ou numa automação ou post-it)? */
@@ -443,6 +457,7 @@ class Janelas {
       throw new Error('janela não está aberta');
     }
     this.cerebro.sessaoManter(id, false); // foi a pessoa que encerrou: não reabre sozinho
+    (this.fechandoDesde ??= new Map()).set(id, Date.now());
     this.motor.mandar('fechar', { id });
   }
 
@@ -532,6 +547,7 @@ class Janelas {
     }
     const j = this.ativas.get(id);
     this.ativas.delete(id);
+    this.fechandoDesde?.delete(id);
     this.motor.mandar('esquecer', { id });
     if (!j) return;
     j.viva = false;
@@ -1187,22 +1203,100 @@ class Janelas {
     return setores.map(s => ({ nome: s.nome, ...(s.instrucao ? { instrucao: s.instrucao } : {}), agentes: membros.get(s.id).sort() }));
   }
 
-  /** Lugar livre para um cartão novo dentro do setor; se não couber, o setor cresce para baixo. */
+  /**
+   * Lugar para um cartão novo dentro do setor: o primeiro vão livre na fileira dos cartões que já estão lá (o mesmo
+   * y, de largura + 60 em largura + 60, como o criar_setor arruma). Sem vão: o setor cresce para o lado (até
+   * FILEIRA_MAX cartões por fileira) ou ganha uma fileira embaixo; se a fileira nova bater em outro setor ou cartão,
+   * tudo o que está embaixo desce junto. O setor nunca passa a cobrir outro, e o centro do cartão novo sempre cai
+   * neste setor. Devolve null se não houver jeito (quem chamou põe o cartão fora do setor).
+   */
   lugarNoSetor(setor, proprio = null) {
-    const [w, h] = TAMANHO_PADRAO, folga = 50;
-    // cartões abertos, automações e post-its (encerrado não conta; `proprio` é o cartão que está procurando lugar)
-    const ocupados = this.ocupados({ ignorar: proprio ? [proprio] : [], setores: false, palco: setor.palco || 1 });
-    const livre = (x, y) => !ocupados.some(p => toca({ x, y, w, h }, p, 30));
-    for (let y = setor.y + folga; y + h <= setor.y + setor.h - folga / 2; y += 60) {
-      for (let x = setor.x + folga; x + w <= setor.x + setor.w - folga / 2; x += 60) if (livre(x, y)) return { x, y, w, h };
+    const [w, h] = TAMANHO_PADRAO;
+    const FOLGA = 60, VAO = 60, MARGEM = 20, PASSO_X = w + VAO, PASSO_Y = h + VAO;
+    const palco = setor.palco || 1;
+    const setores = this.cerebro.setores(palco);
+    // cartões abertos (e reservados), setores com a etiqueta, automações e post-its; encerrado e fechando não contam
+    const todos = this.ocupados({ ignorar: proprio ? [proprio] : [], palco, comFechando: true }).filter(o => o.id !== setor.id);
+    const ocupados = todos.filter(o => !o.fechando);
+    const doSetor = (r, lista = setores) => {
+      const c = centro(r);
+      return lista.filter(s => c.x > s.x && c.x < s.x + s.w && c.y > s.y && c.y < s.y + s.h).sort((a, b) => a.w * a.h - b.w * b.h)[0]?.id || null;
+    };
+    const membros = ocupados.filter(o => o.tipo === 'cartao' && doSetor(o) === setor.id);
+    // a fileira e as colunas seguem os cartões do setor, contando os que estão fechando (o novo entra no lugar deles)
+    const guias = todos.filter(o => o.tipo === 'cartao' && doSetor(o) === setor.id);
+    const outros = ocupados.filter(o => !membros.includes(o));
+    const cabe = (r, s) => r.x >= s.x + MARGEM && r.x + r.w <= s.x + s.w - MARGEM && r.y >= s.y + MARGEM && r.y + r.h <= s.y + s.h - MARGEM;
+    const livre = (r, s) => cabe(r, s) && !ocupados.some(o => toca(r, o, o.tipo === 'setor' ? 20 : 30))
+      && doSetor(r, setores.map(x => (x.id === s.id ? s : x))) === setor.id;
+    // as fileiras: os y dos cartões que já estão no setor (o mais alto primeiro); setor vazio: o topo de dentro
+    const linhas = [];
+    for (const y of guias.map(m => m.y).sort((a, b) => a - b)) if (!linhas.some(l => Math.abs(l - y) < 40)) linhas.push(y);
+    if (!linhas.length) linhas.push(setor.y + FOLGA);
+    for (let y = linhas.at(-1) + PASSO_Y; y + h <= setor.y + setor.h - MARGEM; y += PASSO_Y) linhas.push(y);
+    // as colunas: alinhadas ao cartão mais à esquerda do setor, de PASSO_X em PASSO_X
+    let x0 = guias.length ? Math.min(...guias.map(m => m.x)) : setor.x + FOLGA;
+    while (x0 - PASSO_X >= setor.x + MARGEM) x0 -= PASSO_X;
+    const colunas = s => { const l = []; for (let x = x0; x + w <= s.x + s.w - MARGEM; x += PASSO_X) l.push(x); return l; };
+    for (const y of linhas) for (const x of colunas(setor)) if (livre({ x, y, w, h }, setor)) return { x, y, w, h };
+
+    // não coube: cresce para o lado (fileira de cima), sem encostar em nada
+    const salvar = novo => { this.cerebro.setorSalvar(novo); this.avisar({ tipo: 'setor', acao: 'salvo', setor: novo }); };
+    const faixaLivre = f => !outros.some(o => toca(f, o, 20));
+    const aoLado = (limite = FILEIRA_MAX) => {
+      const n = colunas(setor).length;
+      if (n >= limite) return null;
+      const r = { x: x0 + n * PASSO_X, y: linhas[0], w, h };
+      const novo = { ...setor, w: r.x + w + FOLGA - setor.x };
+      const faixa = { x: setor.x + setor.w, y: setor.y - ETIQUETA_SETOR, w: novo.w - setor.w, h: setor.h + ETIQUETA_SETOR };
+      if (!faixaLivre(faixa) || !livre(r, novo)) return null;
+      salvar(novo);
+      return r;
+    };
+    let r = aoLado();
+    if (r) return r;
+
+    // uma fileira nova embaixo; se a faixa nova bater em algo, o que está embaixo desce junto
+    // (embaixo do cartão mais baixo do setor: um cartão que a pessoa aumentou não fica por baixo do novo)
+    r = { x: x0, y: Math.max(linhas.at(-1) + PASSO_Y, ...guias.map(m => m.y + m.h + VAO)), w, h };
+    const novo = { ...setor, h: Math.max(setor.h, r.y + h + FOLGA - setor.y) };
+    const fundo = setor.y + setor.h, desce = novo.h - setor.h;
+    const faixa = { x: setor.x, y: fundo, w: setor.w, h: desce };
+    if (faixaLivre(faixa) && livre(r, novo)) { salvar(novo); return r; }
+    // o que desce: o que começa abaixo do fundo do setor, na coluna dele (a coluna alarga com o que encosta nela,
+    // para o que desce não bater no que fica). O resto do palco não muda.
+    const abaixo = [];
+    let de0 = setor.x, ate = setor.x + setor.w;
+    for (let mudou = true; mudou;) {
+      mudou = false;
+      for (const o of outros) {
+        if (abaixo.includes(o) || o.y < fundo - 1 || o.x >= ate + 20 || o.x + o.w <= de0 - 20) continue;
+        abaixo.push(o); de0 = Math.min(de0, o.x); ate = Math.max(ate, o.x + o.w); mudou = true;
+      }
     }
-    // não coube: abre espaço embaixo, sem cortar ninguém
-    const fundo = Math.max(setor.y + setor.h, ...ocupados.filter(p => p.tipo === 'cartao' && p.x < setor.x + setor.w && p.x + p.w > setor.x && p.y < setor.y + setor.h).map(p => p.y + p.h));
-    const y = fundo + 40;
-    const novo = { ...setor, w: Math.max(setor.w, w + 2 * folga), h: y + h + folga - setor.y };
-    this.cerebro.setorSalvar(novo);
-    this.avisar({ tipo: 'setor', acao: 'salvo', setor: novo });
-    return { x: setor.x + folga, y, w, h };
+    const fixos = outros.filter(o => !abaixo.includes(o));
+    // o que não dá para empurrar: o que atravessa a linha do fundo e bate na faixa, ou automação e post-it na coluna
+    const presos = abaixo.some(o => o.tipo === 'automacao' || o.tipo === 'postit') || fixos.some(o => toca(faixa, o, 20))
+      || membros.concat(fixos).some(o => toca(r, o, o.tipo === 'setor' ? 20 : 30));
+    if (!presos) {
+      const movidos = [];
+      const setoresMovidos = setores.filter(s => abaixo.some(o => o.tipo === 'setor' && o.id === s.id));
+      for (const o of abaixo) if (o.tipo === 'cartao' && o.id) movidos.push({ id: o.id, x: o.x, y: o.y + desce, w: o.w, h: o.h });
+      // as janelas encerradas que estavam nos setores que descem descem junto (ao retomar, voltam para o setor delas)
+      for (const s of this.cerebro.sessoes(1000)) {
+        if ((s.palco || 1) !== palco || this.ativas.has(s.id)) continue;
+        const p = this.cerebro.posicao(s.id);
+        if (p && setoresMovidos.some(x => x.id === doSetor(p))) movidos.push({ id: s.id, ...p, y: p.y + desce, fechado: true });
+      }
+      salvar(novo);
+      for (const s of setoresMovidos) salvar({ ...s, y: s.y + desce });
+      for (const m of movidos) this.cerebro.posicaoSalvar(m.id, m.x, m.y, m.w, m.h);
+      const abertos = movidos.filter(m => !m.fechado).map(({ fechado, ...m }) => m);
+      if (abertos.length) this.avisar({ tipo: 'palco', acao: 'organizado', posicoes: abertos, palco });
+      return r;
+    }
+    // embaixo está preso: tenta para o lado sem limite de cartões por fileira
+    return aoLado(Infinity);
   }
 
   /** Com quem esta janela fala (ligações com janelas abertas), pelos nomes. */
@@ -1483,12 +1577,20 @@ class Janelas {
       const existentes = this.setoresDoPalco(palco);
       if (!setor) return `Não há setor chamado "${nomeSetor}" no seu palco. ${existentes ? `Setores: ${existentes.map(x => x.nome).join(', ')}.` : 'A pessoa ainda não desenhou setores nele.'}`;
     }
+    // o lugar fica reservado enquanto a janela abre: outro criar_agente logo em seguida não pega o mesmo vão
+    const lugar = setor ? this.lugarNoSetor(setor) : null;
+    const reserva = Symbol('lugar');
+    if (lugar) (this.reservas ??= new Map()).set(reserva, { lugar, palco: setor.palco || 1, ate: Date.now() + 60_000 });
     try {
-      const info = await this.abrir({ nome, modelo, papel, provedor: provedor || s.provedor || 'claude', ligarA: de, posicao: setor ? this.lugarNoSetor(setor) : null, tarefa: tarefa && String(tarefa).trim() ? [de, String(tarefa).trim()] : null });
+      const info = await this.abrir({ nome, modelo, papel, provedor: provedor || s.provedor || 'claude', ligarA: de, posicao: lugar, tarefa: tarefa && String(tarefa).trim() ? [de, String(tarefa).trim()] : null });
       const d = this.descricao(info.id);
-      return `Criei ${info.nome} (${d.papel}, ${d.agente}, ${d.modelo})${setor ? ` no setor ${setor.nome}` : ''}, já ligado a você.${tarefa ? ' A tarefa entra assim que ele estiver pronto.' : ''}`;
+      const fora = setor && this.cerebro.setorDe(info.id)?.id !== setor.id;
+      const onde = !setor ? '' : fora ? `. Não coube no setor ${setor.nome} sem cobrir outro setor ou cartão: ficou fora dele, num lugar livre perto de você (a pessoa pode arrastar, ou você aumenta o setor com editar_setor)` : ` no setor ${setor.nome}`;
+      return `Criei ${info.nome} (${d.papel}, ${d.agente}, ${d.modelo})${onde}, já ligado a você.${tarefa ? ' A tarefa entra assim que ele estiver pronto.' : ''}`;
     } catch (e) {
       return `Não deu para criar: ${e.message}.`;
+    } finally {
+      this.reservas?.delete(reserva);
     }
   }
 
