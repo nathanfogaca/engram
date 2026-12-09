@@ -186,7 +186,7 @@ class Janelas {
       // a orientação de uma automação volta com o formato dela (e some se a automação saiu do palco)
       const daAutomacao = String(m.de).startsWith('auto:');
       const texto = daAutomacao ? this.automacoes?.refazerMensagem(m.de.slice(5))
-        : this.revisorAtivo(m.de) === m.para ? this.paraRevisao(m.de, m.para, m.texto) : this.formatar(m.de, m.texto, m.para);
+        : this.revisorAtivo(m.de) === m.para ? this.paraRevisao(m.de, m.para, m.texto, null, m) : this.formatar(m.de, m.texto, m.para, m);
       if (!texto) { this.cerebro.mensagemEntregue(m.n); continue; }
       const comando = m.de === PESSOA && COMANDO.test(texto);
       let nota = '';
@@ -1385,12 +1385,12 @@ class Janelas {
   }
 
   /** Mensagem que leva ao revisor o que o agente entregou, junto com a tarefa que ele recebeu. */
-  paraRevisao(de, revisor, texto, queria = null) {
+  paraRevisao(de, revisor, texto, queria = null, meta = null) {
     const r = this.descricao(de);
     const t = this.cerebro.ultimaTarefa(de, [revisor, de, PESSOA]);
     const dono = t && this.ativas.has(t.de) ? t.de : queria;
     const nomeDono = dono ? this.cerebro.sessao(dono)?.nome : null;
-    const partes = [`[Engram · revisão · entrega de ${r.nome} (${r.papel}, ${r.modelo})]`];
+    const partes = [`[Engram · revisão · entrega${numeroDe(meta)} de ${r.nome} (${r.papel}, ${r.modelo})${enviadaEm(meta)}]`];
     if (t) partes.push(`Tarefa que ${this.cerebro.sessao(t.de)?.nome || 'um colega'} passou a ${r.nome}:\n«${t.texto.length > 6000 ? `${t.texto.slice(0, 6000)}…` : t.texto}»`);
     if (queria && queria !== dono) partes.push(`(${r.nome} quis mandar isto a ${this.cerebro.sessao(queria)?.nome}.)`);
     partes.push(`O que ${r.nome} entregou:\n${texto}`);
@@ -1510,12 +1510,12 @@ class Janelas {
       let final;
       try { final = corpo + this.anexar(de, revisor, anexos); } catch (e) { return { ok: false, texto: `Não mandei: não deu para copiar os arquivos (${e.message}).` }; }
       const j = this.ativas.get(revisor);
-      const formatado = this.paraRevisao(de, revisor, final, alvo === revisor ? null : alvo);
-      const posicao = this.enfileirar(j, de, final, formatado);
+      const infoR = {};
+      const posicao = this.enfileirar(j, de, final, meta => this.paraRevisao(de, revisor, final, alvo === revisor ? null : alvo, meta), infoR);
       const nomeR = this.cerebro.sessao(revisor).nome;
       const desvio = alvo === revisor ? '' : ` Suas entregas passam por ${nomeR}: ele revisa antes de chegar a ${this.cerebro.sessao(alvo).nome}.`;
       const presaR = this.fraseDePresa(j, nomeR);
-      return { ok: true, texto: `Mensagem entregue a ${nomeR}${posicao && !presaR ? ` (entra quando ele terminar o turno, ${posicao} na frente)` : ''}.${presaR}${desvio}`, nome: nomeR, posicao, presa: !!presaR };
+      return { ok: true, texto: `Mensagem nº ${infoR.n} entregue a ${nomeR}${posicao && !presaR ? ` (entra quando ele terminar o turno, ${posicao} na frente)` : ''}.${presaR}${desvio}`, nome: nomeR, posicao, presa: !!presaR, n: infoR.n };
     }
     const nome = this.cerebro.sessao(alvo).nome;
     if (!this.cerebro.conectados(de).has(alvo)) return { ok: false, texto: `Você não está ligado a "${nome}" no palco. Só dá para falar com quem está ligado a você (a pessoa liga arrastando uma linha entre os cartões).` };
@@ -1540,10 +1540,11 @@ class Janelas {
     } catch { /* o quadro nunca atrapalha a entrega */ }
     const copiados = anexos.length ? ` ${anexos.length === 1 ? 'O arquivo foi copiado' : `Os ${anexos.length} arquivos foram copiados`} para a pasta recebidos/ dele.` : '';
     const volta = semTarefa || ' A resposta chega aqui como uma mensagem do Engram.';
-    if (posicao === 0) return { ok: true, texto: `Mensagem entregue a ${nome}.${copiados}${volta}`, nome, posicao };
+    const qual = `Mensagem nº ${info.n}`;
+    if (posicao === 0) return { ok: true, texto: `${qual} entregue a ${nome}.${copiados}${volta}`, nome, posicao, n: info.n };
     const presa = this.fraseDePresa(j, nome);
-    if (presa) return { ok: true, texto: `${presa.trim()}${copiados}${volta}`, nome, posicao, presa: true };
-    return { ok: true, texto: `${nome} está ${j.estado}. A mensagem entra quando ele terminar o turno (${posicao} na frente dela).${copiados}${volta}`, nome, posicao };
+    if (presa) return { ok: true, texto: `${qual}: ${presa.trim()}${copiados}${volta}`, nome, posicao, presa: true, n: info.n };
+    return { ok: true, texto: `${nome} está ${j.estado}. A mensagem nº ${info.n} entra quando ele terminar o turno (${posicao} na frente dela).${copiados}${volta}`, nome, posicao, n: info.n };
   }
 
   /** Para o setor inteiro: cada membro aberto e ligado a quem envia recebe a sua cópia (e os anexos na pasta dele). */
@@ -1568,7 +1569,8 @@ class Janelas {
     const foram = [], falhas = [];
     for (const id of ligados) {
       const r = this.entregarA(de, id, texto, anexos, nota, setor.nome, aviso);
-      if (r.ok) foram.push(r.presa ? `${r.nome} (na fila, parado numa pergunta do terminal: só anda quando a pessoa responder)` : r.posicao ? `${r.nome} (na fila, ${r.posicao} na frente)` : r.nome);
+      const num = r.n ? `nº ${r.n}` : '';
+      if (r.ok) foram.push(r.presa ? `${r.nome} (${num ? `${num}, ` : ''}na fila, parado numa pergunta do terminal: só anda quando a pessoa responder)` : r.posicao ? `${r.nome} (${num ? `${num}, ` : ''}na fila, ${r.posicao} na frente)` : num ? `${r.nome} (${num})` : r.nome);
       else falhas.push(`${this.nomeDe(id)} (${r.texto.replace(/\.$/, '')})`);
     }
     let r = foram.length ? `Mandei para ${foram.length === 1 ? '1 colega' : `${foram.length} colegas`} do setor ${setor.nome}: ${foram.join(', ')}.` : `Não mandei para ninguém do setor ${setor.nome}.`;
@@ -1989,7 +1991,11 @@ class Janelas {
 
   // ---------------------------------------------------------------- caixa de mensagens
 
-  formatar(de, texto, para = null) {
+  /**
+   * O texto que o agente recebe: cabeçalho com o número e a hora da mensagem (do banco: `meta` = { n, quando }), quem
+   * mandou, a instrução do setor e como responder. O número e a hora deixam quem recebe ver qual ordem é a mais nova.
+   */
+  formatar(de, texto, para = null, meta = null) {
     if (de === PESSOA) return texto;
     const r = this.descricao(de);
     // quem tem revisor entrega a ele, não a quem pediu
@@ -2000,7 +2006,7 @@ class Janelas {
     // quem recebe está num setor com instrução: ela vai junto, sempre a atual (o setor pode mudar de nome ou de regra)
     const setor = para ? this.cerebro.setorDe(para) : null;
     const doSetor = setor?.instrucao ? `\n\n(Você está no setor ${setor.nome} do palco. Instrução do setor: ${setor.instrucao})` : '';
-    return `[Engram · mensagem de ${r.nome} (${r.papel}, ${r.modelo})]\n${texto}${doSetor}\n\n(${dica})`;
+    return `[Engram · mensagem${numeroDe(meta)} de ${r.nome} (${r.papel}, ${r.modelo})${enviadaEm(meta)}]\n${texto}${doSetor}\n\n(${dica})`;
   }
 
   /** Recado do próprio Engram para um agente (ex.: a resposta que chegou depois que a ferramenta já tinha voltado). */
@@ -2015,10 +2021,13 @@ class Janelas {
   enfileirar(j, de, texto, formatado = null, info = null) {
     const n = this.cerebro.mensagemRegistrar(de, j.id, texto);
     if (info) info.n = n;
+    // o cabeçalho leva o número e a hora gravados no banco (`formatado` pode ser uma função que os recebe)
+    const meta = { n, quando: this.cerebro.mensagemQuando?.(n) || null };
+    if (typeof formatado === 'function') formatado = formatado(meta);
     const naFrente = j.caixa.length + (j.entregando || !LIVRE.has(j.estado) ? 1 : 0);
     // um comando vai sozinho: um aviso grudado nele vira texto e o CLI não reconhece o comando (o aviso fica para a próxima)
     const comando = de === PESSOA && !formatado && COMANDO.test(texto);
-    j.caixa.push([n, de, comando ? texto : (formatado || this.formatar(de, texto, j.id)) + this.avisoDeNome(j.id) + this.linhasDeCarona(j.id), 0, comando]);
+    j.caixa.push([n, de, comando ? texto : (formatado || this.formatar(de, texto, j.id, meta)) + this.avisoDeNome(j.id) + this.linhasDeCarona(j.id), 0, comando]);
     this.avisar({ tipo: 'mensagem', fase: 'enviada', de, para: j.id, texto: texto.slice(0, 240), n });
     this.tentarEntregar(j);
     return naFrente;
@@ -2296,6 +2305,18 @@ function toca(a, b, folga = 0) {
   return a.x < b.x + b.w + folga && b.x < a.x + a.w + folga && a.y < b.y + b.h + folga && b.y < a.y + a.h + folga;
 }
 function centro(r) { return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; }
+
+// ---------------------------------------------------------------- número e hora no cabeçalho das mensagens
+
+function numeroDe(meta) { return meta?.n ? ` nº ${meta.n}` : ''; }
+/** " · enviada às 17:42" (de hoje) ou " · enviada em 08/12 às 23:50"; `quando` é a hora local do banco (2026-12-09T17:42:05). */
+function enviadaEm(meta) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(meta?.quando || ''));
+  if (!m) return '';
+  const hoje = new Date(), p = n => String(n).padStart(2, '0');
+  const mesmoDia = Number(m[1]) === hoje.getFullYear() && Number(m[2]) === hoje.getMonth() + 1 && Number(m[3]) === hoje.getDate();
+  return ` · enviada ${mesmoDia ? '' : `em ${m[3]}/${m[2]}${Number(m[1]) === hoje.getFullYear() ? '' : `/${m[1]}`} `}às ${m[4]}:${m[5]}`;
+}
 function caixaDe(rs) {
   const x = Math.min(...rs.map(r => r.x)), y = Math.min(...rs.map(r => r.y));
   return { x, y, w: Math.max(...rs.map(r => r.x + r.w)) - x, h: Math.max(...rs.map(r => r.y + r.h)) - y };

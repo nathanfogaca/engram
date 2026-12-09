@@ -10,7 +10,9 @@ const COLADO = /<\/?pasted_content[^>]*>/g;
 const LEMBRETE = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
 const COMANDO = /<(command-name|command-message|command-args|local-command-stdout|local-command-caveat)>[\s\S]*?<\/\1>/g;
 // o Codex perde o "·" quando a mensagem é colada no Windows
-const ENGRAM = /\[Engram\s*·?\s*mensagem de (.+?) \(([^,()]+), ([^()]+)\)\]\s*/;
+// o cabeçalho de mensagem de colega: "[Engram · mensagem nº 512 de maestro (Maestro, Opus 5.5) · enviada às 02:05]"
+// (desde a 0.9.3; as conversas gravadas antes não têm o número nem a hora)
+const ENGRAM = /\[Engram\s*·?\s*mensagem (?:nº (\d+) )?de (.+?) \(([^,()]+), ([^()]+)\)(?: · enviada [^\]\n]*)?\]\s*/;
 const RESPONDER = /\s*\(Para responder, use mcp__engram__enviar com para="[^"]*"\.\)\s*$/;
 const ID = /^[0-9a-f-]{36}$/;
 // o resumo que o Claude Code grava quando a conversa enche (versões antigas não marcam isCompactSummary)
@@ -104,7 +106,7 @@ function textoUsuario(texto, quando) {
   if (texto.startsWith('[Request interrupted')) return [{ tipo: 'marco', texto: 'interrompido', quando }];
   const m = ENGRAM.exec(texto);
   if (m && m.index < 40) {
-    return [{ tipo: 'colega', de: m[1], papel: m[2], modelo: m[3], texto: texto.slice(m.index + m[0].length).replace(RESPONDER, '').trim(), quando }];
+    return [{ tipo: 'colega', de: m[2], papel: m[3], modelo: m[4], ...(m[1] ? { n: Number(m[1]) } : {}), texto: texto.slice(m.index + m[0].length).replace(RESPONDER, '').trim(), quando }];
   }
   return [{ tipo: 'voce', texto, quando }];
 }

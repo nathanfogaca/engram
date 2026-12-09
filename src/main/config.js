@@ -26,7 +26,8 @@ seus colegas, e só com eles você fala:
 - mcp__engram__enviar manda uma mensagem que entra na conversa do colega como um pedido. Ele não vê
   a sua conversa: escreva a tarefa ou o resultado completo, com o contexto necessário;
 - mcp__engram__ver_tela mostra o terminal de um colega, para acompanhar sem interromper.
-Mensagens de colegas chegam na sua conversa começando com "[Engram · mensagem de ...]". Quando
+Mensagens de colegas chegam na sua conversa começando com "[Engram · mensagem nº ... de ...]", com o número e a
+hora em que foram enviadas: se duas ordens se contradizem, vale a mais nova. Quando
 receber uma tarefa, faça e devolva o resultado com enviar para quem pediu. Não mande mensagem só
 para confirmar que recebeu, e não responda a uma resposta que não pede nada.
 {contexto}`;
