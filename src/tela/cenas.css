@@ -98,6 +98,14 @@
 .chip-uso.pulsa { animation: chip-uso-pulsa .9s var(--suave); }
 @keyframes chip-uso-pulsa { 0% { background: color-mix(in srgb, var(--uc) 55%, transparent); box-shadow: 0 0 16px var(--uc); } }
 
+/* painel de uso: tabela por janela */
+.uso-janelas { margin: 8px 18px 0; flex: none; max-height: 34vh; overflow: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 8px; }
+.uso-j-cab { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .uso-j-cab small, .uso-j-titulo small { color: var(--discreto); font-size: 11.5px; }
+.uso-j-titulo { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 3px; } .uso-j-titulo span { font: 600 12px var(--mono); color: var(--texto); }
+.uso-j-linha { display: grid; grid-template-columns: minmax(150px, 1.4fr) 90px 50px minmax(80px, 1fr); gap: 8px; align-items: center; height: 24px; font-size: 12px; }
+.uso-j-linha .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .uso-j-linha .n { text-align: right; font-family: var(--mono); }
+.uso-j-linha .bar { height: 6px; border-radius: 3px; background: rgb(255 255 255 / .06); overflow: hidden; } .uso-j-linha .bar i { display: block; height: 100%; background: var(--ciano); }
+
 /* painel de uso */
 .uso-barra { display: flex; align-items: center; gap: 12px; padding: 0 18px 8px; flex-wrap: wrap; }
 .uso-ao-vivo { margin-left: auto; color: var(--discreto); font-size: 12px; }

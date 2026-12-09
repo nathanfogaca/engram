@@ -400,6 +400,11 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
       explicacao: 'Tokens lidos das conversas que o Claude Code e o Codex gravam no disco. O custo é o preço de tabela da API (quem usa a conta/assinatura não paga por token): é só uma referência de tamanho. Antigravity e OpenCode ainda não gravam a conversa num arquivo que o Engram lê, então ficam sem medidor.',
     };
   });
+  // a tabela "por janela": soma as sessões de cada janela, Claude e Codex separados
+  rota('GET', '/api/uso/janelas', (_, __, q) => {
+    const periodo = q?.get('periodo') === '30d' ? '30d' : 'hoje';
+    return { periodo, planos: janelas.uso ? janelas.uso.porJanela(periodo, id => cerebro.sessao(id)?.nome) : {} };
+  });
   codigo?.registrarRotas(rota); // vista Código: arquivos, git e terminais da pasta aberta
   fluxos?.registrarRotas(rota); // vista Fluxos: o mapa do projeto em blocos, estilo n8n
   extensoes?.registrarRotas(rota); // extensões do VS Code (Open VSX): temas, ícones, realce e snippets
