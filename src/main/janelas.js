@@ -1675,9 +1675,10 @@ class Janelas {
 
   /**
    * A área de um setor em volta destes agentes. Se o retângulo pegaria alguém de fora ou encostaria
-   * noutro setor, junta os cartões numa grade num lugar livre e envolve a grade.
+   * noutro setor, junta os cartões numa grade num lugar livre e envolve a grade. Com juntar=false não move nada:
+   * devolve { conflito: { cartoes, setores } (nomes), sugestao } com o lugar livre onde a grade caberia.
    */
-  areaEmVolta(ids, ignorar = null, palco = this.cerebro.palcoDe(ids[0])) {
+  areaEmVolta(ids, ignorar = null, palco = this.cerebro.palcoDe(ids[0]), juntar = true) {
     const FOLGA = 60, VAO = 60;
     const [pw, ph] = TAMANHO_PADRAO;
     const pos = id => this.cerebro.posicao(id) || { x: 0, y: 0, w: pw, h: ph };
@@ -1701,11 +1702,32 @@ class Janelas {
     // procura a área já com a etiqueta em cima
     const [ox, oyEtiqueta] = acharLugar(larg, alt + ETIQUETA_SETOR, centro(r), ocupados, { folga: 80, preferidos: [[r.x, r.y - ETIQUETA_SETOR]] });
     const oy = oyEtiqueta + ETIQUETA_SETOR;
+    if (!juntar) {
+      const quem = ocupados.filter(atrapalha);
+      const setores = this.cerebro.setores(palco);
+      return {
+        conflito: {
+          cartoes: quem.filter(o => o.tipo === 'cartao').map(o => this.nomeDe(o.id)),
+          setores: quem.filter(o => o.tipo === 'setor').map(o => setores.find(s => s.id === o.id)?.nome).filter(Boolean),
+        },
+        sugestao: { x: Math.round(ox), y: Math.round(oy), largura: larg, altura: alt },
+      };
+    }
     const movidos = ids.map((id, i) => ({ id, x: ox + FOLGA + (i % cols) * (w + VAO), y: oy + FOLGA + Math.floor(i / cols) * (h + VAO), w: tams[i].w, h: tams[i].h }));
     return { area: { x: ox, y: oy, w: larg, h: alt }, movidos };
   }
 
-  criarSetor(de, { nome, cor, instrucao, agentes } = {}) {
+  /** A recusa de criar/editar setor quando a área em volta dos agentes daria conflito (sem juntar=true). */
+  recusaDeSetor(r, acao) {
+    const partes = [];
+    if (r.conflito.cartoes.length) partes.push(`pegaria ${r.conflito.cartoes.join(', ')}`);
+    if (r.conflito.setores.length) partes.push(`encostaria em ${r.conflito.setores.join(', ')}`);
+    const s = r.sugestao;
+    return `Não ${acao}: o retângulo em volta desses agentes ${partes.join(' e ') || 'bateria em outra coisa do palco'}. Nenhum cartão mudou de lugar. `
+      + `Há um lugar livre em x=${s.x}, y=${s.y} (${s.largura} × ${s.altura}). Para eu juntar os cartões ali e ${acao === 'criei o setor' ? 'criar' : 'refazer'} o setor, chame de novo com juntar=true, só se a pessoa concordar em mudar o arranjo dela.`;
+  }
+
+  criarSetor(de, { nome, cor, instrucao, agentes, juntar } = {}) {
     if (!this.ehMaestro(de)) return 'Só o maestro cria setores. Peça à pessoa (ela desenha com o botão Setor no palco).';
     nome = String(nome ?? '').trim().slice(0, 24);
     if (!nome) return 'Dê um nome ao setor.';
@@ -1717,7 +1739,9 @@ class Janelas {
     if (a.erro) return a.erro;
     const usadas = new Set(setores.map(s => s.cor));
     const hex = CORES_SETOR[cor] || Object.values(CORES_SETOR).find(c => !usadas.has(c)) || Object.values(CORES_SETOR)[setores.length % 6];
-    const { area, movidos } = this.areaEmVolta(a.ids, null, palco);
+    const r = this.areaEmVolta(a.ids, null, palco, juntar === true);
+    if (r.conflito) return this.recusaDeSetor(r, 'criei o setor');
+    const { area, movidos } = r;
     for (const m of movidos) this.cerebro.posicaoSalvar(m.id, m.x, m.y, m.w, m.h);
     const s = { id: `setor-${crypto.randomUUID().slice(0, 8)}`, nome, cor: hex, instrucao: String(instrucao ?? '').trim().slice(0, 2000), ...area, palco };
     this.cerebro.setorSalvar(s);
@@ -1727,7 +1751,7 @@ class Janelas {
     return `Criei o setor ${nome} com ${nomes}.${movidos.length ? ' Juntei os cartões deles num lugar livre, porque em volta de onde estavam o setor pegaria outros agentes ou encostaria noutro setor.' : ''}${s.instrucao ? ' A instrução do setor vai junto em cada tarefa que eles receberem.' : ''}`;
   }
 
-  editarSetor(de, { setor, nome, cor, instrucao, agentes } = {}) {
+  editarSetor(de, { setor, nome, cor, instrucao, agentes, juntar } = {}) {
     if (!this.ehMaestro(de)) return 'Só o maestro muda setores.';
     const palco = this.cerebro.palcoDe(de);
     const setores = this.cerebro.setores(palco);
@@ -1744,7 +1768,8 @@ class Janelas {
     if (agentes !== undefined) {
       const a = this.agentesPorNome(agentes, palco);
       if (a.erro) return a.erro;
-      const r = this.areaEmVolta(a.ids, s.id, palco);
+      const r = this.areaEmVolta(a.ids, s.id, palco, juntar === true);
+      if (r.conflito) return this.recusaDeSetor(r, 'mudei o setor');
       Object.assign(novo, r.area);
       movidos = r.movidos;
       for (const m of movidos) this.cerebro.posicaoSalvar(m.id, m.x, m.y, m.w, m.h);
