@@ -33,6 +33,8 @@ const TAMANHO_AUTOMACAO = [300, 170], TAMANHO_POSTIT = [210, 160];
 const ETIQUETA_SETOR = 70; // a etiqueta com o nome do setor fica em cima da área
 const MAX_ANEXOS = 20;
 const MONTAR_TELA = 3000; // depois do SessionStart (ou de confiar na pasta), quanto esperar antes de colar
+// comando do CLI digitado pela pessoa (/clear, /compact, /resume...): uma linha só, começando com "/"
+const COMANDO = /^\/[\w:.-]+(?: [^\n]*)?$/;
 const CONFIRMAR = 8000; // sem UserPromptSubmit nesse tempo depois de colar, a entrega é conferida na tela
 // o Claude Code não avisa (Stop) o fim de um turno interrompido: parado na tela tanto tempo = acabou. Logo depois
 // de um Esc (botão Parar ou tecla no terminal) basta um instante; sem Esc nenhum, só bem mais tarde e sem gancho
@@ -185,7 +187,7 @@ class Janelas {
       const texto = daAutomacao ? this.automacoes?.refazerMensagem(m.de.slice(5))
         : this.revisorAtivo(m.de) === m.para ? this.paraRevisao(m.de, m.para, m.texto) : this.formatar(m.de, m.texto, m.para);
       if (!texto) { this.cerebro.mensagemEntregue(m.n); continue; }
-      j.caixa.push([m.n, m.de, texto]);
+      j.caixa.push([m.n, m.de, texto, 0, m.de === PESSOA && COMANDO.test(texto)]);
     }
     for (const j of this.ativas.values()) this.tentarEntregar(j, 1000);
   }
@@ -1887,7 +1889,9 @@ class Janelas {
     const n = this.cerebro.mensagemRegistrar(de, j.id, texto);
     if (info) info.n = n;
     const naFrente = j.caixa.length + (j.entregando || !LIVRE.has(j.estado) ? 1 : 0);
-    j.caixa.push([n, de, (formatado || this.formatar(de, texto, j.id)) + this.avisoDeNome(j.id) + this.linhasDeCarona(j.id)]);
+    // um comando vai sozinho: um aviso grudado nele vira texto e o CLI não reconhece o comando (o aviso fica para a próxima)
+    const comando = de === PESSOA && !formatado && COMANDO.test(texto);
+    j.caixa.push([n, de, comando ? texto : (formatado || this.formatar(de, texto, j.id)) + this.avisoDeNome(j.id) + this.linhasDeCarona(j.id), 0, comando]);
     this.avisar({ tipo: 'mensagem', fase: 'enviada', de, para: j.id, texto: texto.slice(0, 240), n });
     this.tentarEntregar(j);
     return naFrente;
@@ -1917,6 +1921,9 @@ class Janelas {
     const naCaixa = /\[Pasted text/i.test(caixa) || (inicio && caixa.includes(inicio));
     if (naCaixa && !g.enterDeNovo) { j.escrever('\r'); g.enterDeNovo = true; g.em = Date.now(); return; }
     j.aguardando = null;
+    // um comando local (/clear...) não dispara o UserPromptSubmit nem põe o agente a trabalhar: caixa vazia = entrou.
+    // Colar de novo repetiria o comando (três /clear seguidos apagam a conversa nova)
+    if (g.comando && !naCaixa) { this.mudarEstado(id, j, 'esperando você', 'entrega'); return; }
     // depois do Enter de novo, caixa vazia = entrou (os ganchos é que não vieram): nunca cola outra vez, para não duplicar
     if (g.enterDeNovo && !naCaixa) { this.mudarEstado(id, j, 'esperando você', 'entrega'); return; } // não trava a caixa em "pensando"
     const nome = this.cerebro.sessao(id)?.nome || 'o agente';
@@ -1926,7 +1933,7 @@ class Janelas {
       return;
     }
     require('./config').registrar(`${nome}: a colagem não entrou (sem UserPromptSubmit e caixa vazia); entrego de novo (tentativa ${g.tentativas + 2})`);
-    j.caixa.unshift([g.n, g.de, g.texto, g.tentativas + 1]);
+    j.caixa.unshift([g.n, g.de, g.texto, g.tentativas + 1, g.comando]);
     this.mudarEstado(id, j, 'esperando você', 'entrega');
     this.tentarEntregar(j, 1500);
   }
@@ -1945,8 +1952,8 @@ class Janelas {
         return;
       }
     }
-    const [n, de, naFila, tentativas = 0] = j.caixa.shift();
-    const texto = tentativas ? naFila : naFila + this.avisoDeCerebro(j.id); // na recolocação o aviso já está no texto
+    const [n, de, naFila, tentativas = 0, comando = false] = j.caixa.shift();
+    const texto = tentativas || comando ? naFila : naFila + this.avisoDeCerebro(j.id); // na recolocação o aviso já está no texto
     j.escrever(COLAR_INICIO + texto.replace(/\r\n/g, '\n') + COLAR_FIM);
     j.ultimaColada = texto;
     j.estado = 'pensando'; // até o gancho confirmar, ninguém mais cola por cima
@@ -1963,7 +1970,7 @@ class Janelas {
       try { this.tarefas?.chegou(n); } catch { /* o quadro nunca atrapalha a entrega */ }
       this.cerebro.sessaoEstado(j.id, 'pensando');
       this.avisar({ tipo: 'mensagem', fase: 'entregue', de, para: j.id, n });
-      if (a.ganchos) j.aguardando = { n, de, texto, em: Date.now(), tentativas };
+      if (a.ganchos) j.aguardando = { n, de, texto, em: Date.now(), tentativas, comando };
       if (a.ocupado && !a.ganchos) {
         // se não começou a trabalhar, o Enter não pegou: manda de novo (numa caixa vazia, Enter não faz nada)
         setTimeout(() => {
