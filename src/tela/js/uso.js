@@ -19,6 +19,8 @@ export function tokens(n) {
   if (n >= 1e3) return `${n1(n / 1e3)} mil`;
   return String(Math.round(n));
 }
+/** Na tabela por janela, custo pequeno ganha mais casas para as linhas não parecerem iguais. */
+const dolarFino = v => (v > 0 && v < 0.1 ? `US$ ${v.toFixed(3).replace(".", ",")}` : dolar(v));
 export const dolar = v => `US$ ${Number(v || 0).toFixed(2).replace(".", ",")}`;
 export const semMedidor = info => !info?.uso && SEM_MEDIDOR.test(`${info?.provedor || ""} ${info?.agente || ""}`);
 const somaTok = u => (u ? u.entrada + u.cache_lida + u.cache_escrita + u.saida : 0);
@@ -91,11 +93,11 @@ export class PainelUso {
       if (!p?.linhas?.length) continue;
       const porCusto = p.base === "custo";
       blocos.push(el("div", { class: "uso-j-plano" },
-        el("div", { class: "uso-j-titulo" }, el("b", { text: nome }), el("span", { text: porCusto ? `${dolar(p.total.custo)} estimados · ${tokens(p.total.tokens)} tokens` : `${tokens(p.total.tokens)} tokens (sem preço)` }),
+        el("div", { class: "uso-j-titulo" }, el("b", { text: nome }), el("span", { text: porCusto ? `${dolarFino(p.total.custo)} estimados · ${tokens(p.total.tokens)} tokens` : `${tokens(p.total.tokens)} tokens (sem preço)` }),
           el("small", { text: porCusto ? "parte = do custo estimado deste plano" : "parte = dos tokens lidos (o Codex não tem preço)" })),
         ...p.linhas.map(l => el("div", { class: "uso-j-linha" },
           el("span", { class: "nm", text: l.nome }),
-          el("span", { class: "n", text: porCusto ? `${dolar(l.custo)}${l.sem_preco ? "+" : ""}` : `${tokens(l.tokens)} tok` }),
+          el("span", { class: "n", text: porCusto ? `${dolarFino(l.custo)}${l.sem_preco ? "+" : ""}` : `${tokens(l.tokens)} tok` }),
           el("span", { class: "n", text: `${Math.round(l.parte * 100)}%`, title: l.sessoes > 1 ? `${l.sessoes} sessões somadas` : "" }),
           el("span", { class: "bar" }, el("i", { style: { width: `${Math.max(2, l.parte * 100)}%` } }))))));
     }

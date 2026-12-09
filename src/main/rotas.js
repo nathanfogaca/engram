@@ -299,7 +299,7 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
   rota('POST', '/api/skills/:nome/abrir-pasta', erro400(p => { require('electron').shell.openPath(skills.caminho(p.nome)); return { ok: true }; }));
 
   // ---------------------------------------------------------------- geral, tema e primeiro uso
-  const CAMPOS_GERAIS = ['pasta_trabalho', 'max_janelas', 'max_mensagens_par_10min', 'max_arquivo_mb', 'contexto', 'atualizar_sozinho', 'padrao_agente', 'padrao_modelo', 'pensamento_no_palco', 'diario_no_cerebro', 'modo_leve'];
+  const CAMPOS_GERAIS = ['pasta_trabalho', 'max_janelas', 'max_mensagens_par_10min', 'max_arquivo_mb', 'contexto', 'atualizar_sozinho', 'padrao_agente', 'padrao_modelo', 'pensamento_no_palco', 'diario_no_cerebro', 'modo_leve', 'aviso_pergunta_min', 'contexto_atencao', 'contexto_vermelho'];
   // o cérebro: as duas configurações (pasta e servidor) ficam guardadas, e a fonte em uso troca na hora
   rota('GET', '/api/cerebro/fonte', () => trocaCerebro.estado());
   rota('POST', '/api/cerebro/fonte', erro400(async (_, b) => trocaCerebro.trocar(String(b.fonte || ''))));
@@ -329,6 +329,11 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
     numero('max_janelas', 1, 64);
     numero('max_mensagens_par_10min', 5, 300);
     numero('max_arquivo_mb', 1, 2000);
+    numero('aviso_pergunta_min', 0, 1440); // 0 desliga
+    numero('contexto_atencao', 10_000, 2_000_000);
+    numero('contexto_vermelho', 10_000, 5_000_000);
+    // a faixa de atenção tem de ficar abaixo da vermelha (conferido com o que já está salvo, se só um dos dois veio)
+    exigir((parcial.contexto_atencao ?? cfg.contexto_atencao ?? 200_000) < (parcial.contexto_vermelho ?? cfg.contexto_vermelho ?? 300_000), 400, 'o limite de atenção tem de ser menor que o vermelho');
     if (b.contexto !== undefined) parcial.contexto = String(b.contexto).slice(0, 20_000);
     if (b.atualizar_sozinho !== undefined) parcial.atualizar_sozinho = !!b.atualizar_sozinho;
     if (b.pensamento_no_palco !== undefined) parcial.pensamento_no_palco = !!b.pensamento_no_palco;

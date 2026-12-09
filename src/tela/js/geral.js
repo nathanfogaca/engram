@@ -170,10 +170,21 @@ export class PainelGeral {
     desenharFonte();
     const num = (v, a, z) => el("input", { type: "number", min: a, max: z, value: v ?? "" });
     const maxJ = num(c.max_janelas, 1, 64), maxM = num(c.max_mensagens_par_10min, 5, 300), maxA = num(c.max_arquivo_mb, 1, 2000);
+    const avisoMin = num(c.aviso_pergunta_min ?? 10, 0, 1440), ctxAtencao = num(c.contexto_atencao ?? 200000, 10000, 2000000), ctxVermelho = num(c.contexto_vermelho ?? 300000, 10000, 5000000);
+    ctxAtencao.step = ctxVermelho.step = 10000;
+    // o Ajustes é um <dialog> modal: um avisar() sairia por trás dele. Os erros ficam aqui, ao lado do botão Salvar.
+    const msgSalvar = el("small", { class: "aj-dica", style: { display: "none", color: "#ff8a9a" } });
+    const dizerErro = texto => { msgSalvar.textContent = texto || ""; msgSalvar.style.display = texto ? "inline" : "none"; };
     const contexto = el("textarea", { rows: 6, placeholder: "Texto que entra no prompt de todas as janelas: o mapa dos sistemas da empresa, regras da casa, quem cuida do quê…" });
     contexto.value = c.contexto || "";
     let atualizar = c.atualizar_sozinho, pensamento = c.pensamento_no_palco !== false, diario = c.diario_no_cerebro !== false, leve = !!c.modo_leve;
     const salvar = async () => {
+      dizerErro("");
+      const [am, ca, cv] = [avisoMin, ctxAtencao, ctxVermelho].map(i => Number(i.value));
+      if (![am, ca, cv].every(Number.isInteger)) return dizerErro("Os avisos aceitam só números inteiros.");
+      if (am < 0 || am > 1440) return dizerErro("Aviso de pergunta parada: de 0 a 1440 minutos (0 desliga).");
+      if (ca < 10000 || cv < 10000) return dizerErro("Os limites de conversa começam em 10.000 tokens.");
+      if (ca >= cv) return dizerErro("O limite de atenção tem de ser menor que o vermelho.");
       // o valor da variável do token vai para o servidor: endereço ou variável novos pedem confirmação
       const url = cerUrl.value.trim(), token = cerToken.value.trim();
       if (url && token && (url !== (c.cerebro.url || "") || token !== (c.cerebro.token_env || ""))) {
@@ -183,6 +194,7 @@ export class PainelGeral {
       }
       const corpo = {
         pasta_trabalho: pasta.value, max_janelas: maxJ.value, max_mensagens_par_10min: maxM.value, max_arquivo_mb: maxA.value,
+        aviso_pergunta_min: avisoMin.value, contexto_atencao: ctxAtencao.value, contexto_vermelho: ctxVermelho.value,
         contexto: contexto.value, atualizar_sozinho: atualizar, pensamento_no_palco: pensamento, diario_no_cerebro: diario, modo_leve: leve,
         // as duas configurações vão juntas: salvar uma não apaga a outra
         cerebro: { pasta: cerPasta.value, url: cerUrl.value, token_env: cerToken.value, ca: cerCa.value, pasta_remota: cerRemota.value, servidor: cerServidor.value },
@@ -193,7 +205,7 @@ export class PainelGeral {
         if (r.aviso) avisar({ texto: `Salvo, mas: ${r.aviso}`, cor: "#ffc857", tempo: 9000 });
         else avisar({ texto: "Ajustes salvos", cor: "#4ade9f" });
         await this.carregar();
-      } catch (e) { avisar({ texto: e.message, cor: "#ff6b7d", tempo: 7000 }); }
+      } catch (e) { dizerErro(e.message); }
     };
     this.raiz.replaceChildren(
       el("section", { class: "aj-grupo" }, el("h3", { text: "Onde os agentes trabalham" }),
@@ -207,6 +219,11 @@ export class PainelGeral {
         el("small", { class: "aj-dica", text: "As duas ficam guardadas: alternar não apaga a outra. O servidor é para quem já tem as notas num servidor próprio, com as ferramentas arquivos_listar e arquivos_ler. Mudou o endereço? Salve antes de alternar. Os agentes abertos recebem um aviso na próxima mensagem dizendo onde ler e gravar." })),
       el("section", { class: "aj-grupo" }, el("h3", { text: "Limites" }),
         el("div", { class: "aj-campos tres" }, campo("Janelas abertas ao mesmo tempo", maxJ, "Vale para você e para o maestro (criar_agente)."), campo("Mensagens entre dois agentes a cada 10 min", maxM, "Trava contra dois agentes respondendo um ao outro em loop."), campo("Tamanho máximo de arquivo (MB)", maxA))),
+      el("section", { class: "aj-grupo" }, el("h3", { text: "Avisos" }),
+        el("div", { class: "aj-campos tres" },
+          campo("Pergunta parada: avisar após (min)", avisoMin, "Janela presa numa pergunta do terminal com mensagem na fila avisa você depois deste tempo. 0 desliga. Vale já para as próximas verificações."),
+          campo("Conversa grande: atenção (tokens)", ctxAtencao, "O chip do cartão fica âmbar acima disto. Padrão 200.000. Vale na próxima medição, sem reiniciar."),
+          campo("Conversa grande: vermelho (tokens)", ctxVermelho, "Fica vermelho e avisa você (e, de carona, o maestro) acima disto. Padrão 300.000; uma vez por janela até o Engram reiniciar."))),
       el("section", { class: "aj-grupo" }, el("h3", { text: "Palco" }),
         el("label", { class: "aj-opcao" }, (() => { const i = el("input", { type: "checkbox", checked: pensamento, onchange: e => { pensamento = e.target.checked; } }); return el("span", { class: "chave" }, i, el("span")); })(),
           el("span", {}, "Mostrar o código sendo escrito em cima do cartão ", el("small", { text: "(a bolha some sozinha; clicar nela abre o Visualizar trabalho)" }))),
@@ -220,7 +237,7 @@ export class PainelGeral {
         el("label", { class: "aj-opcao" }, (() => { const i = el("input", { type: "checkbox", checked: atualizar, onchange: e => { atualizar = e.target.checked; } }); return el("span", { class: "chave" }, i, el("span")); })(),
           el("span", {}, "Instalar atualizações sozinho ", el("small", { text: "(quando a janela não está em uso)" })))),
       el("div", { class: "aj-acoes rodape-geral" },
-        el("small", { class: "aj-nota", text: `Dados do Engram: ${c.dados}` }), el("span", { class: "empurra" }),
+        el("small", { class: "aj-nota", text: `Dados do Engram: ${c.dados}` }), el("span", { class: "empurra" }), msgSalvar,
         el("button", { type: "button", class: "btn-brilho pequeno", onclick: salvar }, el("span", { text: "Salvar" }))));
   }
 }

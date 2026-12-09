@@ -968,7 +968,11 @@ class Janelas {
       if (outraVolta) setTimeout(() => this.medirUso(id, j), 50);
       // só confere o contexto quando a leitura chegou ao fim: no meio de uma conversa grande lida em voltas, o contexto
       // daquele ponto é antigo e daria um aviso falso
-      else if (mudou) { try { this.conferirContexto(id); } catch { /* o aviso é um extra */ } }
+      else {
+        // uma volta anterior pode ter mudado o contexto e a última (sem resposta nova) não: confere no fim de qualquer jeito
+        if (mudou) j.conferirPendente = true;
+        if (j.conferirPendente) { j.conferirPendente = false; try { this.conferirContexto(id); } catch { /* o aviso é um extra */ } }
+      }
     }).catch(() => {});
   }
 
@@ -1003,8 +1007,7 @@ class Janelas {
       else if (this.cerebro.palcoDe(id) === palco) { meus.push(`aviso: ${t}.`); this.caronaContexto.delete(id); }
     }
     if (!meus.length) return '';
-    const linhas = meus;
-    return `\n\n(Engram · ${linhas.join(' ')} Quem renova é a pessoa; não mande mensagem só por isso.)`;
+    return `\n\n(Engram · ${meus.join(' ')} Quem renova é a pessoa; não mande mensagem só por isso.)`;
   }
 
   // ---------------------------------------------------------------- time (usado pelo MCP)
