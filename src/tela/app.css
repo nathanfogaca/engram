@@ -539,7 +539,8 @@ mark { background: rgb(var(--acento1) / .3); color: var(--texto-forte); border-r
 
 /* arquivos do agente */
 .conversa { position: relative; }
-.conv-arq { flex: none; padding: 8px 12px 0; }
+/* faixa própria, com a borda embaixo: o que rola para cima some sob a borda, e não parece cortado pelo botão */
+.conv-arq { flex: none; padding: 8px 12px 7px; border-bottom: 1px solid var(--borda); }
 .conv-arq-botao {
   display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: 9px; cursor: pointer; font-size: 12px;
   color: var(--discreto); background: rgb(var(--tinta) / .04); border: 1px solid var(--borda); transition: color .2s, border-color .2s, background .2s;
@@ -2520,7 +2521,9 @@ textarea#sql:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4
   /* o pé da folha é dos objetos (poção, ampulheta, rolo): a conversa parada no fim deixa esse pedaço livre, sem texto por cima */
   /* will-change: a conversa rola sobre o pergaminho, sem fundo próprio, e sem isto o navegador não faz dela uma camada de rolagem:
      reorganizava todas as camadas do palco a cada quadro (10 ms por quadro com 16 conversas abertas) */
-  .conv-rolo { padding: 20px 24px 62px; will-change: scroll-position; }
+  /* o topo deixa o lugar do botão Arquivos (que aqui flutua sobre a conversa): o primeiro item nunca fica atrás dele */
+  .conv-rolo { padding: 44px 24px 62px; will-change: scroll-position; }
+  .conv-arq { border-bottom: 0; }
   .conv-md a { color: #7a1c0e; }
   .conversa :is(.conv-de b, .conv-selo) { color: color-mix(in srgb, var(--de) 16%, #0d0d0d); }
   .conversa .conv-selo { border-color: color-mix(in srgb, var(--de) 50%, #0d0d0d); }
