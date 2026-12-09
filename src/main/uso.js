@@ -113,6 +113,7 @@ class Uso {
     } else {
       let tam;
       try { tam = (await fsp.stat(caminho)).size; } catch { return false; }
+      if (e.caminho !== caminho) return false; // trocou de conversa durante o stat: o lido já é de outro arquivo
       if (tam < e.lido) { // o arquivo recomeçou: conta de novo do zero
         Object.assign(e, { lido: 0, ids: new Map(), lidos: new Map(), total: vazio(), dias: new Map(), contexto: 0 });
       }
