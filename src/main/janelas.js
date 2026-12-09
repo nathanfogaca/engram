@@ -953,7 +953,13 @@ class Janelas {
     if (!['claude', 'codex'].includes(j.provedor) || !j.externo || j.conversa.endsWith('.zst')) return;
     if (this.externoDaConversa(j) === j.externo || Date.now() - (j.trocaProcuradaEm || 0) < 4000) return;
     j.trocaProcuradaEm = Date.now();
-    const nova = j.provedor === 'claude' ? conversa.achar(j.externo) : conversaCodex.acharPorExterno(j.externo);
+    // o /clear não muda a pasta: a conversa nova do Claude nasce ao lado da atual (um existsSync só). A varredura
+    // de todos os projetos (síncrona) vai no máximo 3 vezes por id: um id que nunca vira arquivo não fica nela.
+    let nova = j.provedor === 'claude' ? conversa.achar(j.externo, path.dirname(j.conversa)) : null;
+    if (!nova) {
+      if (j.procurado !== j.externo) { j.procurado = j.externo; j.procuras = 0; }
+      if (j.procuras++ < 3) nova = j.provedor === 'claude' ? conversa.achar(j.externo) : conversaCodex.acharPorExterno(j.externo);
+    }
     if (!nova || nova === j.conversa) return;
     this.uso?.novaConversa(id, nova);
     Object.assign(j, { conversa: nova, conversaTam: -1, conversaLida: undefined, conversaTrocou: true });

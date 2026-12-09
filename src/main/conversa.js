@@ -16,8 +16,10 @@ const ID = /^[0-9a-f-]{36}$/;
 // o resumo que o Claude Code grava quando a conversa enche (versões antigas não marcam isCompactSummary)
 const RESUMO = /^\s*This session is being continued from a previous conversation/;
 
-function achar(sessao) {
+/** O arquivo da conversa `sessao`. Com `pasta`, olha só nela (barato: um existsSync), sem varrer os projetos. */
+function achar(sessao, pasta = null) {
   if (!ID.test(sessao || '')) return null;
+  if (pasta) { const p = path.join(pasta, `${sessao}.jsonl`); return fs.existsSync(p) ? p : null; }
   try {
     for (const dir of fs.readdirSync(PROJETOS)) {
       const p = path.join(PROJETOS, dir, `${sessao}.jsonl`);

@@ -535,7 +535,7 @@ export class Palco {
     chip.style.setProperty("--uc", faixa === "renovar" ? "#ff5a5f" : faixa === "atencao" ? "#ffc857" : c.cor);
     const ctx = c.info?.uso?.contexto || 0;
     const aviso = faixa === "ok" ? "" : `\nCada resposta relê ${tokens(ctx)} tokens de conversa; renovar a janela corta o gasto.`;
-    chip.title = sem ? "Este agente ainda não grava a conversa num arquivo que o Engram lê" : `Tokens da conversa (entrada ↓ e saída ↑). Clique para ver o painel de uso.${aviso}
+    chip.title = sem ? "Este agente ainda não grava a conversa num arquivo que o Engram lê" : `Tokens desta janela (entrada ↓ e saída ↑), somando as conversas depois de um /clear. Clique para ver o painel de uso.${aviso}
 ${NOTA_CUSTO}`;
     if (chip.textContent !== texto) {
       chip.textContent = texto;
