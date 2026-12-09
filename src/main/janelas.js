@@ -230,21 +230,30 @@ class Janelas {
     return s;
   }
 
-  async abrir({ nome, modelo = '', papel = 'livre', provedor = 'claude', retomar = null, posicao = null, ligarA = null, tarefa = null, mcps = undefined, palco = null }) {
-    provedor = (provedor === 'gemini' ? 'antigravity' : provedor) || 'claude';
-    nome = String(nome || '').replace(/[\x00-\x1f\x7f"]/g, '').trim().slice(0, 40) || 'agente';
+  /**
+   * O que impede abrir uma janela, antes de mexer em qualquer coisa (o criar_agente confere antes de escolher o lugar
+   * no setor, que pode esticar o setor e descer o palco). Devolve { adaptador, comando } ou lança o motivo.
+   */
+  conferirAbrir(provedor, modelo, papel) {
     const adaptador = this.provedores.adaptador(provedor);
     if (!adaptador) throw new Error('agente desconhecido');
-    modelo = String(modelo || '').trim();
     if (!this.provedores.modeloValido(provedor, modelo)) throw new Error('nome de modelo inválido');
     if (!Object.hasOwn(this.cfg.papeis, String(papel))) throw new Error('papel desconhecido');
     if (this.ativas.size >= this.cfg.max_janelas) throw new Error(`o Engram está no limite de ${this.cfg.max_janelas} janelas abertas ao mesmo tempo (abertas agora: ${this.ativas.size}). Para mudar o número: ${ONDE_MUDAR_LIMITE}`);
+    const comando = this.provedores.comando(provedor);
+    if (!comando) throw new Error(`o ${adaptador.nome} não está instalado neste computador (veja em Contas)`);
+    return { adaptador, comando };
+  }
+
+  async abrir({ nome, modelo = '', papel = 'livre', provedor = 'claude', retomar = null, posicao = null, ligarA = null, tarefa = null, mcps = undefined, palco = null }) {
+    provedor = (provedor === 'gemini' ? 'antigravity' : provedor) || 'claude';
+    nome = String(nome || '').replace(/[\x00-\x1f\x7f"]/g, '').trim().slice(0, 40) || 'agente';
+    modelo = String(modelo || '').trim();
+    const { adaptador, comando } = this.conferirAbrir(provedor, modelo, papel);
     if (retomar !== null) {
       if (!/^[0-9a-f-]{36}$/.test(retomar) || !this.cerebro.sessao(retomar)) throw new Error('sessão para retomar não encontrada');
       if (this.ativas.has(retomar)) throw new Error('essa sessão já está aberta');
     }
-    const comando = this.provedores.comando(provedor);
-    if (!comando) throw new Error(`o ${adaptador.nome} não está instalado neste computador (veja em Contas)`);
     const nomes = new Set([...this.ativas.keys()].map(i => this.cerebro.sessao(i).nome.toLowerCase()));
     for (let base = nome, n = 2; nomes.has(nome.toLowerCase()); n++) nome = `${base} ${n}`;
     const id = retomar || crypto.randomUUID();
@@ -1577,6 +1586,11 @@ class Janelas {
       const existentes = this.setoresDoPalco(palco);
       if (!setor) return `Não há setor chamado "${nomeSetor}" no seu palco. ${existentes ? `Setores: ${existentes.map(x => x.nome).join(', ')}.` : 'A pessoa ainda não desenhou setores nele.'}`;
     }
+    // o que impede abrir vem antes do lugar no setor (que pode esticar o setor e descer o palco): falhar depois
+    // deixaria o palco mexido sem cartão nenhum
+    // (do mesmo jeito que o abrir lê: o padrão do papel só vale sem papel; gemini virou antigravity)
+    const qual = provedor || s.provedor || 'claude';
+    try { this.conferirAbrir(qual === 'gemini' ? 'antigravity' : qual, String(modelo || '').trim(), papel === undefined ? 'livre' : papel); } catch (e) { return `Não deu para criar: ${e.message}.`; }
     // o lugar fica reservado enquanto a janela abre: outro criar_agente logo em seguida não pega o mesmo vão
     const lugar = setor ? this.lugarNoSetor(setor) : null;
     const reserva = Symbol('lugar');
