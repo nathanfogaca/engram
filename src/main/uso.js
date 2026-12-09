@@ -68,11 +68,17 @@ class Uso {
 
   /**
    * A janela passou a gravar outra conversa (/clear no Claude, /new no Codex): o gasto da janela continua somando,
-   * mas a leitura e o contexto recomeçam no arquivo novo.
+   * mas a leitura e o contexto recomeçam no arquivo novo. Voltar a um arquivo já lido (/resume da conversa de
+   * antes) continua de onde a leitura dele parou, com o contexto dele: nada é contado duas vezes. No Claude, os ids
+   * das respostas valem para a janela toda (uma conversa retomada pode trazer cópias das mesmas respostas).
    */
   novaConversa(id, caminho) {
     const e = this.sessoes.get(id);
-    if (e) Object.assign(e, { caminho, lido: 0, ids: new Map(), contexto: 0, incompleto: false });
+    if (!e || e.caminho === caminho) return;
+    e.lidos ??= new Map();
+    e.lidos.set(e.caminho, { lido: e.lido, contexto: e.contexto });
+    const antes = e.lidos.get(caminho);
+    Object.assign(e, { caminho, lido: antes?.lido || 0, contexto: antes?.contexto || 0, incompleto: false });
   }
 
   registrar(e, quando, modelo, tokens, novaResposta = true) {
@@ -108,7 +114,7 @@ class Uso {
       let tam;
       try { tam = (await fsp.stat(caminho)).size; } catch { return false; }
       if (tam < e.lido) { // o arquivo recomeçou: conta de novo do zero
-        Object.assign(e, { lido: 0, ids: new Map(), total: vazio(), dias: new Map(), contexto: 0 });
+        Object.assign(e, { lido: 0, ids: new Map(), lidos: new Map(), total: vazio(), dias: new Map(), contexto: 0 });
       }
       if (tam === e.lido) return false;
       const n = Math.min(tam - e.lido, MAX_LEITURA);
