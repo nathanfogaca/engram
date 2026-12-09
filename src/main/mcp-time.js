@@ -1,4 +1,4 @@
-// As ferramentas do time (MCP): equipe, enviar, ver_tela, entregar_arquivo, as do maestro (palco, criar_agente, remover_agente,
+// As ferramentas do time (MCP): equipe, enviar, ver_tela, entregar_arquivo, as do maestro (palco, criar_agente, remover_agente, interromper,
 // ligar, desligar, organizar_palco e os setores) e as dos fluxos.
 // Cada janela manda o próprio id no cabeçalho X-Engram-Sessao.
 
@@ -28,6 +28,11 @@ function ferramentas(janelas) {
         arquivos: { type: 'array', items: { type: 'string' }, maxItems: 20, description: 'caminhos de arquivos para ir junto (opcional)' },
         aviso: { type: 'boolean', description: 'só para o maestro: true = recado que não pede resultado de volta (um aviso, uma correção ou complemento de uma tarefa que o colega já tem, um "pare", um agradecimento). A mensagem chega igual, mas não abre tarefa nova no quadro' },
       }, ['para', 'mensagem']) },
+    { name: 'interromper', description: 'Só para o maestro. Para uma janela no meio do turno (como o botão Parar da pessoa) e põe a sua mensagem na FRENTE da fila dela: é a primeira coisa que ela lê quando parar. Use para ordem errada ou superada (o trabalho em curso não serve mais), nunca para apressar ninguém: interromper deixa pela metade o que ela fazia. A mensagem é obrigatória: diga por que parou e o que fazer agora (ela vira tarefa no quadro, como um enviar). As mensagens que já estavam na fila entram depois. A resposta diz o que aconteceu e qual mensagem e tarefa foram interrompidas. Não interrompe janela parada numa pergunta do terminal (a pergunta é da pessoa), turno pedido pela pessoa, nem agentes que não sejam Claude Code ou Codex.',
+      inputSchema: objeto({
+        quem: { type: 'string', description: 'nome do colega, como aparece em equipe' },
+        mensagem: { type: 'string', description: 'por que parou e o que fazer agora' },
+      }, ['quem', 'mensagem']) },
     { name: 'ver_tela', description: 'Mostra as últimas linhas do terminal de um colega ligado a você, para acompanhar sem interromper.',
       inputSchema: objeto({ quem: { type: 'string' }, linhas: { type: 'integer', minimum: 10, maximum: 200, default: 60 } }, ['quem']), annotations: { readOnlyHint: true } },
     { name: 'entregar_arquivo', description: 'Devolve um arquivo à pessoa: copia para a pasta entregues/ da sua janela, e ela vê na área de arquivos da sua conversa. Se você já gravou direto em entregues/, não precisa chamar.',
@@ -146,6 +151,7 @@ async function tratar(janelas, sessao, m) {
         case 'palco': return ok(texto(janelas.palco(sessao)));
         case 'tarefas': return ok(texto(janelas.tarefas ? janelas.tarefas.paraMaestro(sessao, { entregue: a.entregue, todas: !!a.todas }) : 'O quadro de tarefas não está ligado nesta versão.'));
         case 'enviar': return ok(texto(janelas.enviar(sessao, String(a.para || ''), String(a.mensagem || ''), a.arquivos, a.aviso === true)));
+        case 'interromper': return ok(texto(await janelas.interromperPeloMaestro(sessao, String(a.quem || ''), String(a.mensagem || ''))));
         case 'ver_tela': return ok(texto(janelas.verTela(sessao, String(a.quem || ''), a.linhas ?? 60)));
         case 'fluxos': return ok(texto(janelas.fluxos ? janelas.fluxos.paraAgente() : 'Os fluxos não estão disponíveis.'));
         case 'fluxo_desenhar': return ok(texto(janelas.fluxos ? janelas.fluxos.desenhar(sessao, a.fluxo) : 'Os fluxos não estão disponíveis.'));

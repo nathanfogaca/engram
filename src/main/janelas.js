@@ -22,6 +22,7 @@ const { PERGUNTA_GERAL: PERGUNTA_TELA } = require('./provedores');
 const { lerPergunta, TECLAS, TRABALHANDO, trabalhandoNaTela, caixaDeEntrada } = require('./pergunta');
 const { notasDoComando, analisarCodex, resolver, trechosDoPatch, desescapar } = require('./notas-tocadas'); // linhas do cérebro e bolha do palco
 const OCUPADO_ESTADO = new Set(['pensando', 'trabalhando']);
+const INTERROMPE = new Set(['claude', 'codex']); // agentes em que o maestro pode interromper (Esc para o turno e o Engram percebe)
 const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'remover_agente', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
 // as cores dos setores, as mesmas da tela (src/tela/js/setores.js)
 const CORES_SETOR = { violeta: '#8b7bff', ciano: '#38d6f5', magenta: '#e879f9', ambar: '#ffc857', verde: '#4ade9f', coral: '#ff7a6b' };
@@ -663,13 +664,76 @@ class Janelas {
   interromper(id) {
     const j = this.ativas.get(id);
     if (!j || !j.viva) return;
-    const a = this.provedores.adaptador(j.provedor) || {};
-    const tela = j.tela.texto(40);
-    const trabalhando = a.ganchos ? trabalhandoNaTela(tela) : !a.ocupado || a.ocupado.test(tela.split('\n').slice(-14).join('\n'));
-    if (!trabalhando && !OCUPADO_ESTADO.has(j.estado)) return; // já está parado: não há o que interromper
+    if (!this.estaTrabalhando(j)) return; // já está parado: não há o que interromper
     const agora = Date.now();
     if (agora - (j.escEm || 0) >= 1500) { j.escrever('\x1b'); j.escEm = agora; }
     this.marcarInterrupcao(j);
+  }
+
+  /** No meio de um turno: pelo estado, ou pela tela (o spinner do Claude, o "esc to interrupt" dos outros). */
+  estaTrabalhando(j) {
+    const a = this.provedores.adaptador(j.provedor) || {};
+    const tela = j.tela.texto(40);
+    const naTela = a.ganchos ? trabalhandoNaTela(tela) : !a.ocupado || a.ocupado.test(tela.split('\n').slice(-14).join('\n'));
+    return naTela || OCUPADO_ESTADO.has(j.estado);
+  }
+
+  /**
+   * O maestro para uma janela no meio do turno e a ordem nova entra na frente da fila (proposta 13). A mensagem é
+   * gravada (e vira tarefa no quadro) ANTES do Esc; as que já estavam na fila entram depois dela. Recusa: pergunta do
+   * terminal aberta (o Esc responderia "não" a uma pergunta que é da pessoa), turno pedido pela pessoa, colagem em
+   * curso, agente em que o Esc não é confiável. A resposta diz o que aconteceu e o que se perdeu no Esc.
+   */
+  async interromperPeloMaestro(de, quem, mensagem, { espera = 8000 } = {}) {
+    if (!this.ehMaestro(de)) return 'Só o maestro interrompe uma janela. Peça à pessoa (botão Parar do cartão).';
+    mensagem = String(mensagem ?? '').trim();
+    if (!mensagem) return 'Diga em mensagem por que parar e o que fazer agora: é ela que entra na frente da fila.';
+    const palco = this.cerebro.palcoDe(de);
+    const alvo = this.acharNoPalco(quem, palco);
+    if (!alvo) return this.naoAchei(quem, palco);
+    if (alvo === de) return 'Você não pode interromper a sua própria janela.';
+    const nome = this.nomeDe(alvo);
+    if (!this.cerebro.conectados(de).has(alvo)) return `Você não está ligado a ${nome} no palco. Só dá para interromper quem está ligado a você.`;
+    if (this.revisorAtivo(de)) return 'As suas mensagens passam por um revisor: a ordem não chegaria direto. Use enviar.';
+    const j = this.ativas.get(alvo);
+    if (!INTERROMPE.has(j.provedor)) return `Não interrompi: a interrupção pelo maestro funciona em Claude Code e Codex, e ${nome} é ${this.provedores.adaptador(j.provedor)?.nome || j.provedor}. Use enviar (a mensagem entra quando ele terminar o turno) ou peça à pessoa o botão Parar.`;
+    if (j.pergunta || j.estado === 'precisa de você') {
+      return `Não interrompi: ${nome} está parado numa pergunta do terminal${j.pergunta?.texto ? ` ("${j.pergunta.texto}")` : ''}. Um Esc ali responderia a pergunta, e ela é da pessoa. Nada foi mandado. Se a ordem continua valendo, use enviar: ela entra quando a pessoa responder.`;
+    }
+    if (j.entregando) return `Não interrompi: uma mensagem estava sendo colada no terminal de ${nome} agora. Tente de novo em alguns segundos.`;
+    if (!this.estaTrabalhando(j)) {
+      const r = this.entregarA(de, alvo, mensagem);
+      return r.ok ? `${nome} não estava no meio de um turno: não precisei interromper. ${r.texto}` : r.texto;
+    }
+    // o turno que vai parar, e a mensagem que talvez ainda estivesse entrando (o Esc a descarta)
+    const turno = this.cerebro.ultimaRecebida(alvo);
+    const entrando = j.aguardando ? { ...j.aguardando } : null;
+    if ((entrando?.de || turno?.de) === PESSOA) return `Não interrompi: ${nome} está trabalhando num pedido da pessoa. Só ela para esse turno. Se a ordem continua valendo, use enviar.`;
+    const r = this.entregarA(de, alvo, mensagem);
+    if (!r.ok) return r.texto;
+    // a ordem nova vai para a frente da fila: é a primeira a entrar quando ele parar
+    const i = j.caixa.findIndex(([n]) => n === r.n);
+    if (i > 0) j.caixa.unshift(...j.caixa.splice(i, 1));
+    const atras = j.caixa.length - 1;
+    this.interromper(alvo);
+    try { this.tarefas?.diario?.registrar({ de: this.nomeDe(de), para: nome, estado: 'interrompeu', resumo: mensagem.replace(/\s+/g, ' ').slice(0, 200) }); } catch { /* o diário nunca atrapalha */ }
+    const sobre = (m, rotulo) => {
+      if (!m?.n) return '';
+      const tn = this.tarefas?.daMensagem?.(m.n);
+      const quando = m.quando ? ` (enviada às ${String(m.quando).slice(11, 16)})` : '';
+      return ` ${rotulo} a mensagem nº ${m.n} de ${m.de === PESSOA ? 'a pessoa' : this.nomeDe(m.de)}${quando}${tn ? `, tarefa ${tn} do quadro` : ''}.`;
+    };
+    let perdas = sobre(turno, 'O turno interrompido era');
+    if (entrando && entrando.n !== turno?.n) perdas += `${sobre({ ...entrando, quando: this.cerebro.mensagemQuando?.(entrando.n) }, 'O Esc também descartou')} Ela não volta sozinha: mande de novo ou dê a tarefa por resolvida.`;
+    const fila = atras ? ` Depois dela entram as ${atras === 1 ? 'outra mensagem que já estava' : `${atras} mensagens que já estavam`} na fila.` : '';
+    // espera ele parar (o Engram percebe em ~1,2 s) para dizer o que aconteceu
+    const ate = Date.now() + espera;
+    while (Date.now() < ate && this.ativas.get(alvo) === j && OCUPADO_ESTADO.has(j.estado) && !j.entregando) await new Promise(ok => setTimeout(ok, 250));
+    const parou = !OCUPADO_ESTADO.has(j.estado) || j.entregando || !j.caixa.some(([n]) => n === r.n);
+    const inicio = parou
+      ? `Interrompi ${nome}: ele parou, e a sua mensagem nº ${r.n} entra agora, na frente da fila.`
+      : `Mandei o Esc a ${nome}, mas ele ainda não parou. A sua mensagem nº ${r.n} está na frente da fila e entra quando ele parar. Se continuar trabalhando, veja com ver_tela ou peça à pessoa o botão Parar.`;
+    return `${inicio}${fila}${perdas} Se alguém tinha digitado direto no terminal dele, isso pode entrar antes. Interromper deixa pela metade o que ele fazia (um arquivo, um commit): confira com ele.`;
   }
 
   marcarInterrupcao(j) {

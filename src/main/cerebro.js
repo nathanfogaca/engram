@@ -425,7 +425,7 @@ class Cerebro {
   mensagemEntregue(n) { this.q('UPDATE mensagens SET entregue = ? WHERE n = ?').run(agora(), n); }
   /** A última mensagem que chegou a este agente (a tarefa em que ele está, ou a última que fez). */
   ultimaRecebida(para) {
-    const r = this.q('SELECT de, texto, quando, entregue FROM mensagens WHERE para = ? AND entregue IS NOT NULL ORDER BY n DESC LIMIT 1').get(para);
+    const r = this.q('SELECT n, de, texto, quando, entregue FROM mensagens WHERE para = ? AND entregue IS NOT NULL ORDER BY n DESC LIMIT 1').get(para);
     return r ? { ...r } : null;
   }
   mensagensNoPar(a, b, minutos = 10) {
