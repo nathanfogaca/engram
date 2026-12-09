@@ -121,6 +121,7 @@ async function iniciarNucleo() {
   trocaCerebro.aoTrocar.push(nova => { diario.descarregar(); diario.fonte = nova; diario.parado = null; });
   app.on('before-quit', () => { try { diario.descarregar(); } catch { /* segue */ } });
   const tarefas = new Tarefas({ db, janelas, avisar, diario });
+  janelas.notificar = notificar; // aviso do Windows para a conversa grande
   const automacoes = new Automacoes({ db, janelas, avisar, notificar, diario });
   // Lote 3: cenas (o desenho do time guardado para recriar) e o medidor de uso de cada agente
   const cenas = new Cenas({ db, cfg, janelas, automacoes, avisar });

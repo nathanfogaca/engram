@@ -961,10 +961,39 @@ class Janelas {
   medirUso(id, j) {
     if (!this.uso || !j.conversa) return;
     this.uso.atualizar(id, j.provedor, j.conversa).then(mudou => {
-      if (mudou) this.avisar({ tipo: 'uso', sessao_id: id, uso: this.uso.resumo(id) });
+      if (mudou) { this.avisar({ tipo: 'uso', sessao_id: id, uso: this.uso.resumo(id) }); try { this.conferirContexto(id); } catch { /* o aviso é um extra */ } }
       const e = this.uso.sessoes.get(id);
       if (e && !j.conversa.endsWith('.zst') && e.lido < j.conversaTam && !e.incompleto && !e.lendo) setTimeout(() => this.medirUso(id, j), 50);
     }).catch(() => {});
+  }
+
+  /**
+   * Janela com a conversa grande demais (contexto acima do vermelho): avisa a pessoa (aviso do Windows e da tela)
+   * uma vez por janela e, se não for o maestro, guarda uma linha de carona para a PRÓXIMA mensagem que o maestro
+   * receber (não abre um turno só para isso). Voltar abaixo do vermelho (janela renovada) rearma o aviso.
+   */
+  conferirContexto(id) {
+    const e = this.uso?.sessoes.get(id);
+    if (!e) return;
+    this.contextoAvisado ||= new Set();
+    this.caronaContexto ||= new Map();
+    if (this.uso.faixa(e.contexto) !== 'renovar') { this.contextoAvisado.delete(id); this.caronaContexto.delete(id); return; }
+    if (this.contextoAvisado.has(id)) return;
+    this.contextoAvisado.add(id);
+    const nome = this.cerebro.sessao(id)?.nome || 'uma janela';
+    const mil = Math.round(this.uso.limites().vermelho / 1000);
+    const texto = `${nome} passou de ${mil} mil tokens de conversa (${Math.round(e.contexto / 1000)} mil agora). Cada resposta relê tudo isso: renovar a janela corta o gasto.`;
+    this.avisar({ tipo: 'aviso', texto });
+    this.notificar?.({ titulo: 'Conversa grande', texto });
+    if (!this.ehMaestro(id)) this.caronaContexto.set(id, `${nome} passou de ${mil} mil tokens de conversa`);
+  }
+
+  /** As linhas de carona para o maestro, uma vez cada (esvazia a lista). */
+  linhasDeCarona(para) {
+    if (!this.caronaContexto?.size || !this.ehMaestro(para)) return '';
+    const linhas = [...this.caronaContexto.values()].map(t => `aviso: ${t}.`);
+    this.caronaContexto.clear();
+    return `\n\n(Engram · ${linhas.join(' ')} Quem renova é a pessoa; não mande mensagem só por isso.)`;
   }
 
   // ---------------------------------------------------------------- time (usado pelo MCP)
@@ -987,6 +1016,8 @@ class Janelas {
       estado: j ? j.estado : 'encerrada',
       mensagens_na_fila: j ? j.caixa.length : 0,
     };
+    const uso = this.uso?.resumo(id);
+    if (uso) { d.contexto_tokens = uso.contexto; d.faixa_contexto = { ok: 'ok', atencao: 'atenção', renovar: 'renovar' }[uso.faixa]; }
     const setor = this.cerebro.setorDe(id);
     if (setor) d.setor = setor.nome;
     return d;
@@ -1699,7 +1730,7 @@ class Janelas {
     const n = this.cerebro.mensagemRegistrar(de, j.id, texto);
     if (info) info.n = n;
     const naFrente = j.caixa.length + (j.entregando || !LIVRE.has(j.estado) ? 1 : 0);
-    j.caixa.push([n, de, (formatado || this.formatar(de, texto, j.id)) + this.avisoDeNome(j.id)]);
+    j.caixa.push([n, de, (formatado || this.formatar(de, texto, j.id)) + this.avisoDeNome(j.id) + this.linhasDeCarona(j.id)]);
     this.avisar({ tipo: 'mensagem', fase: 'enviada', de, para: j.id, texto: texto.slice(0, 240), n });
     this.tentarEntregar(j);
     return naFrente;
