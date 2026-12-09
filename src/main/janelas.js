@@ -1536,11 +1536,16 @@ class Janelas {
       return `Não tirei ninguém: ${quem} ${ocupados.length > 1 ? 'estão' : 'está'} no meio de um trabalho, e fechar a janela interrompe: o que estava em andamento e as mensagens na fila se perdem. Confirme com a pessoa; se ela quiser mesmo, chame de novo com confirmar_ocupados=true.`;
     }
     const saem = new Set(ids);
-    // a mesma regra do desligar: fechar a janela apaga a revisão das linhas dela
-    const revisoes = this.cerebro.conexoes().filter(c => c.revisa && (saem.has(c.a) || saem.has(c.b)));
+    // a linha e a revisão ficam no banco (voltam se a pessoa retomar), mas sem o revisor aberto o revisorAtivo
+    // deixa de valer: as entregas de quem fica passam a ir direto, sem revisão. Só esse caso trava.
+    const outro = c => (c.revisa === c.a ? c.b : c.a);
+    const revisoes = this.cerebro.conexoes().filter(c => c.revisa && saem.has(c.revisa) && this.ativas.has(outro(c)) && !saem.has(outro(c)));
     if (revisoes.length && !confirmarRevisao) {
-      const quais = revisoes.map(c => `${this.nomeDe(c.revisa)} revisa ${this.nomeDe(c.revisa === c.a ? c.b : c.a)}`).join('; ');
-      return `Não tirei ninguém: fechar apaga a revisão destas ligações (${quais}). Confirme com a pessoa; se ela quiser mesmo, chame de novo com confirmar_revisao=true.`;
+      const quais = revisoes.map(c => {
+        const r = this.nomeDe(c.revisa), y = this.nomeDe(outro(c));
+        return `${r} revisa ${y}: sem ${r} aberto, as entregas de ${y} vão direto, sem revisão (a ligação volta se a pessoa retomar ${r})`;
+      }).join('; ');
+      return `Não tirei ninguém: ${quais}. Confirme com a pessoa; se ela quiser mesmo, chame de novo com confirmar_revisao=true.`;
     }
     // quem dependia de um deles para chegar até o maestro fica isolado: o maestro precisa saber
     const alcancaSem = x => {
