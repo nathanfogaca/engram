@@ -8,6 +8,13 @@ const ESTADOS = ["delegada", "andamento", "devolvida", "entregue"];
 const ROTULO = { delegada: "Delegada", andamento: "Em andamento", devolvida: "Devolvida", entregue: "Entregue" };
 const DICA = { delegada: "na fila do colega", andamento: "o colega está nela", devolvida: "esperando você", entregue: "conferida" };
 const DIAS = { hoje: 1, 3: 3, tudo: 3650 };
+// tarefa aberta que não está andando (o main diz o motivo em t.parada)
+const PARADA = { parou: "parou sem devolver", saiu: "o colega fechou a janela", perdida: "a mensagem não chegou" };
+const PARADA_TEXTO = {
+  parou: nome => `${nome} terminou o turno e não devolveu esta tarefa ao maestro. Pode ser um aviso que não pedia resposta, ou pode ter esquecido. Se já está resolvida, marque como entregue.`,
+  saiu: nome => `A janela de ${nome} foi fechada com esta tarefa aberta: ela não vai voltar sozinha. Marque como entregue para tirar do quadro.`,
+  perdida: nome => `A mensagem desta tarefa não está mais na fila de ${nome} e nunca chegou a ele. Peça ao maestro para mandar de novo, ou marque como entregue para tirar do quadro.`,
+};
 const COR_PADRAO = "#8b95aa";
 
 let _md = null;
@@ -164,14 +171,16 @@ export class Quadro {
     const quem = ida ? [pessoa(t.nome_de, t.de), el("span", { class: "seta", text: "→" }), pessoa(t.nome_para, t.para)]
       : [pessoa(t.nome_devolutiva_de || t.nome_para, t.devolutiva_de || t.para), el("span", { class: "seta", text: "↩" }), pessoa(t.nome_de, t.de)];
     const cor = t.setor ? this.setorCor(t.setor) : null;
-    const c = el("div", { class: `q-tarefa ${t.estado}`, "data-n": t.n, "data-est": t.estado, style: { "--tc": `var(--c-${t.estado})` } },
+    const c = el("div", { class: `q-tarefa ${t.estado}${t.parada ? " parada" : ""}`, "data-n": t.n, "data-est": t.estado, style: { "--tc": `var(--c-${t.parada ? "devolvida" : t.estado})` } },
       el("div", { class: "q-quem" }, ...quem, el("span", { class: "ha", "data-n": t.n, text: haTexto(momento(t)) })),
       el("p", { class: "q-assunto", text: t.assunto, title: t.assunto }),
       el("div", { class: "q-tags" }, el("span", { text: `#${t.n}` }),
         t.setor ? el("span", { class: "setor-t", style: { "--sc": cor || COR_PADRAO }, text: t.setor }) : null,
-        data(t.criada) ? el("span", { text: `delegada às ${hh(data(t.criada))}` }) : null),
+        data(t.criada) ? el("span", { text: `delegada às ${hh(data(t.criada))}` }) : null,
+        t.parada ? el("span", { class: "parada-t", text: PARADA[t.parada] || "parada", title: (PARADA_TEXTO[t.parada] || (() => ""))(t.nome_para || "O colega") }) : null),
       t.devolutiva ? el("div", { class: "q-dev" }, markdown(t.devolutiva, "")) : null,
       t.estado === "devolvida" ? el("div", { class: "q-acoes" }, el("button", { "data-ver": "", text: "Ver tudo" }), el("button", { class: "ok", "data-ok": "", text: "✓ Entregue" })) : null,
+      t.parada ? el("div", { class: "q-acoes" }, el("button", { class: "ok", "data-ok": "", text: "✓ Dar por entregue", title: "Tira a tarefa das abertas: use quando ela já foi resolvida" })) : null,
       t.estado === "entregue" ? el("div", { class: "q-marcou", text: `marcada como entregue por ${t.marcou === "pessoa" ? "você" : this.palcos.nomeAgente(t.marcou) || "o maestro"}` }) : null);
     c.onclick = ev => {
       if (ev.target.closest("[data-ok]")) { ev.stopPropagation(); this.entregar(t.n); return; }
@@ -261,10 +270,16 @@ export class Quadro {
       const b = el("div", { class: "bloco dev" });
       b.append(markdown(t.devolutiva_inteira || t.devolutiva));
       partes.push(b);
+    } else if (t.parada) {
+      partes.push(el("div", { class: "bloco parada", text: (PARADA_TEXTO[t.parada] || PARADA_TEXTO.parou)(nomeP) }));
     } else {
       partes.push(el("div", { class: "bloco", text: `Ainda sem devolutiva: ${nomeP} ${t.estado === "delegada" ? "ainda não pegou a tarefa (está na fila dele)" : "está trabalhando nela"}.` }));
     }
-    if (t.estado === "devolvida") partes.push(el("div", { class: "q-acoes" }, el("button", { class: "ok", text: "✓ Marcar como entregue", onclick: () => { this.fecharLeitura(); this.entregar(t.n); } })));
+    // a pessoa pode dar por entregue qualquer tarefa aberta (a que ainda está andando, com o botão discreto)
+    if (t.estado !== "entregue") {
+      const andando = t.estado !== "devolvida" && !t.parada;
+      partes.push(el("div", { class: "q-acoes" }, el("button", { class: andando ? "" : "ok", text: andando ? "Dar por entregue mesmo assim" : "✓ Marcar como entregue", onclick: () => { this.fecharLeitura(); this.entregar(t.n); } })));
+    }
     this.leitura.replaceChildren(...partes);
     if (!manterAberto || !this.leitura.classList.contains("on")) { this.leitura.classList.add("on"); this.leitura.setAttribute("aria-hidden", "false"); }
   }

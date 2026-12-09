@@ -143,3 +143,8 @@
 /* com uma folha de baixo aberta, os avisos sobem para não cobrir as colunas */
 .avisos { transition: bottom .7s var(--suave); }
 body.folha-aberta .avisos { bottom: calc(52vh + 96px); }
+
+/* tarefa aberta que não está andando: o colega parou sem devolver, fechou a janela, ou a mensagem não chegou */
+.q-tarefa.parada { background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c-devolvida) 7%, transparent) 0 8px, transparent 8px 16px), linear-gradient(180deg, rgb(var(--superficie-alta) / .95), rgb(var(--superficie) / .95)); }
+.q-tags .parada-t { color: color-mix(in srgb, var(--c-devolvida) 78%, var(--texto, #fff)); background: color-mix(in srgb, var(--c-devolvida) 16%, transparent); border: 1px solid color-mix(in srgb, var(--c-devolvida) 42%, transparent); font-weight: 600; }
+#q-leitura .bloco.parada { border-color: color-mix(in srgb, var(--c-devolvida) 45%, transparent); background: color-mix(in srgb, var(--c-devolvida) 8%, transparent); }
