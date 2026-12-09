@@ -353,7 +353,16 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
     definirTema(b.tema);
     return { tema: b.tema };
   }));
-  rota('POST', '/api/escolher-pasta', async (_, b) => ({ caminho: await escolherArquivo({ titulo: String(b.titulo || 'Escolha uma pasta'), pasta: true }) }));
+  // pasta de trabalho na pasta do usuário ou na raiz do disco: a tela avisa e oferece uma subpasta
+  rota('POST', '/api/pasta-trabalho/conferir', (_, b) => ({ arriscada: require('./config').pastaArriscada(String(b.caminho || '').trim()) }));
+  rota('POST', '/api/pasta-trabalho/subpasta', erro400((_, b) => {
+    const base = String(b.caminho || '').trim();
+    exigir(require('./config').pastaArriscada(base), 400, 'só cria subpasta na pasta do usuário ou na raiz do disco');
+    const nova = require('node:path').join(base, 'Engram');
+    require('node:fs').mkdirSync(nova, { recursive: true });
+    return { caminho: nova };
+  }));
+  rota('POST', '/api/escolher-pasta',async (_, b) => ({ caminho: await escolherArquivo({ titulo: String(b.titulo || 'Escolha uma pasta'), pasta: true }) }));
   rota('POST', '/api/reiniciar', () => { reiniciar(); return { ok: true }; });
   rota('POST', '/api/primeiro-uso/feito', () => { cfg.primeiro_uso_feito = new Date().toISOString(); salvarConfig({ primeiro_uso_feito: cfg.primeiro_uso_feito }); return { ok: true }; });
 

@@ -107,14 +107,21 @@ function caminhos() {
 
 function carregar() {
   const c = caminhos();
-  let salvo = {};
+  let salvo = {}, instalacaoNova = false;
   // o Bloco de Notas e o PowerShell 5.1 gravam um BOM no início, e o JSON.parse não aceita
-  try { salvo = JSON.parse(fs.readFileSync(c.config, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { if (e.code !== 'ENOENT') registrar(`config.json ilegível: ${e.message}`); }
+  try { salvo = JSON.parse(fs.readFileSync(c.config, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { if (e.code === 'ENOENT') instalacaoNova = true; else registrar(`config.json ilegível: ${e.message}`); }
   const cfg = { ...PADRAO, ...salvo, cerebro: { ...PADRAO.cerebro, ...(salvo.cerebro || {}) } };
   // configurações de versões antigas usavam outro nome para a fonte remota: o que tem endereço é remoto
   if (cfg.cerebro.fonte !== 'pasta' && cfg.cerebro.fonte !== 'remoto') cfg.cerebro.fonte = cfg.cerebro.url ? 'remoto' : 'pasta';
   if (process.env.ENGRAM_PORTA) cfg.porta = Number(process.env.ENGRAM_PORTA);
   if (!cfg.motor_porta) cfg.motor_porta = cfg.porta + 9;
+  // Instalação nova: a pasta de trabalho é C:\Users\<nome>\Engram. Na pasta do usuário, o Claude Code pergunta a
+  // confiança a cada janela nova; Documentos fica de fora porque o OneDrive costuma sincronizá-la. Quem já usa o
+  // Engram (config.json existe) continua na pasta de sempre.
+  if (!cfg.pasta_trabalho && instalacaoNova) {
+    const nova = path.join(app.getPath('home'), 'Engram');
+    try { fs.mkdirSync(nova, { recursive: true }); cfg.pasta_trabalho = nova; salvar({ pasta_trabalho: nova }); } catch (e) { registrar(`pasta de trabalho padrão: ${e.message}`); }
+  }
   if (!cfg.pasta_trabalho) cfg.pasta_trabalho = app.getPath('home');
   if (!cfg.cerebro.pasta) cfg.cerebro.pasta = c.cerebro;
   cfg.papeis = { ...PAPEIS, ...cfg.papeis_extra };
@@ -159,4 +166,12 @@ function registrar(texto) {
   try { fs.appendFileSync(caminhos().log, `${new Date().toISOString()} ${texto}\n`, 'utf8'); } catch { /* sem log */ }
 }
 
-module.exports = { RAIZ, PROMPT_BASE, PAPEIS, TEMAS, carregar, salvar, salvarCerebro, caminhos, tokenLocal, registrar };
+/** A pasta do usuário ou a raiz de um disco: nelas o Claude Code pergunta a confiança a cada janela nova. */
+function pastaArriscada(p) {
+  if (!p) return false;
+  const sem = x => x.replace(/[\\/]+$/, '').toLowerCase();
+  const abs = path.resolve(String(p));
+  return sem(abs) === sem(path.resolve(app.getPath('home'))) || sem(abs) === sem(path.parse(abs).root);
+}
+
+module.exports = { RAIZ, PROMPT_BASE, PAPEIS, TEMAS, carregar, salvar, salvarCerebro, caminhos, tokenLocal, registrar, pastaArriscada };
