@@ -128,6 +128,18 @@ class Tarefas {
     return this.paraTela(this.pegar(t.n));
   }
 
+  /**
+   * O maestro tirou `para` do palco: anota no diário e devolve os números das tarefas dele com essa janela que
+   * ainda estavam abertas (delegada ou em andamento). Elas seguem no quadro com o aviso de "não está mais aberto".
+   */
+  janelaFechada(de, para) {
+    const abertas = this.q(`SELECT n FROM tarefas WHERE de = ? AND para = ? AND estado IN ${ABERTAS} ORDER BY n`).all(de, para).map(t => t.n);
+    try {
+      this.diario?.registrar({ de: this.nome(de), para: this.nome(para), estado: 'tirou do palco', resumo: abertas.length ? `tarefas abertas que não vão voltar: ${abertas.join(', ')}` : '' });
+    } catch { /* o diário nunca atrapalha */ }
+    return abertas;
+  }
+
   // ---------------------------------------------------------------- leitura
 
   /** As abertas e devolvidas todas; as entregues dos últimos `dias`. */
