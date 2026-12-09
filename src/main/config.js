@@ -119,8 +119,10 @@ function carregar() {
   // confiança a cada janela nova; Documentos fica de fora porque o OneDrive costuma sincronizá-la. Quem já usa o
   // Engram (config.json existe) continua na pasta de sempre.
   if (!cfg.pasta_trabalho && instalacaoNova) {
-    const nova = path.join(app.getPath('home'), 'Engram');
-    try { fs.mkdirSync(nova, { recursive: true }); cfg.pasta_trabalho = nova; salvar({ pasta_trabalho: nova }); } catch (e) { registrar(`pasta de trabalho padrão: ${e.message}`); }
+    try {
+      const nova = subpastaLivre(app.getPath('home'));
+      if (nova) { cfg.pasta_trabalho = nova; salvar({ pasta_trabalho: nova }); } else registrar('pasta de trabalho padrão: Engram e Engram-trabalho já existem com conteúdo; ficou a pasta do usuário');
+    } catch (e) { registrar(`pasta de trabalho padrão: ${e.message}`); }
   }
   if (!cfg.pasta_trabalho) cfg.pasta_trabalho = app.getPath('home');
   if (!cfg.cerebro.pasta) cfg.cerebro.pasta = c.cerebro;
@@ -166,6 +168,21 @@ function registrar(texto) {
   try { fs.appendFileSync(caminhos().log, `${new Date().toISOString()} ${texto}\n`, 'utf8'); } catch { /* sem log */ }
 }
 
+/**
+ * Cria e devolve a subpasta de trabalho dentro de `base`: a primeira entre Engram e Engram-trabalho que não existe
+ * ou está vazia (ou null). No Windows, <home>\Engram é a mesma pasta que ~/engram, onde mora o Engram antigo
+ * (código e dados\engram.db): uma pasta com conteúdo nunca vira pasta de trabalho por padrão.
+ */
+function subpastaLivre(base) {
+  for (const nome of ['Engram', 'Engram-trabalho']) {
+    const p = path.join(base, nome);
+    let livre = false;
+    try { livre = fs.statSync(p).isDirectory() && fs.readdirSync(p).length === 0; } catch (e) { if (e.code === 'ENOENT') livre = true; else throw e; }
+    if (livre) { fs.mkdirSync(p, { recursive: true }); return p; }
+  }
+  return null;
+}
+
 /** A pasta do usuário ou a raiz de um disco: nelas o Claude Code pergunta a confiança a cada janela nova. */
 function pastaArriscada(p) {
   if (!p) return false;
@@ -174,4 +191,4 @@ function pastaArriscada(p) {
   return sem(abs) === sem(path.resolve(app.getPath('home'))) || sem(abs) === sem(path.parse(abs).root);
 }
 
-module.exports = { RAIZ, PROMPT_BASE, PAPEIS, TEMAS, carregar, salvar, salvarCerebro, caminhos, tokenLocal, registrar, pastaArriscada };
+module.exports = { RAIZ, PROMPT_BASE, PAPEIS, TEMAS, carregar, salvar, salvarCerebro, caminhos, tokenLocal, registrar, pastaArriscada, subpastaLivre };
