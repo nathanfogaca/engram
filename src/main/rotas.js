@@ -333,7 +333,8 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
     numero('contexto_atencao', 10_000, 2_000_000);
     numero('contexto_vermelho', 10_000, 5_000_000);
     // a faixa de atenção tem de ficar abaixo da vermelha (conferido com o que já está salvo, se só um dos dois veio)
-    exigir((parcial.contexto_atencao ?? cfg.contexto_atencao ?? 200_000) < (parcial.contexto_vermelho ?? cfg.contexto_vermelho ?? 300_000), 400, 'o limite de atenção tem de ser menor que o vermelho');
+    // só quando o pedido mexe nos limites: um par estranho no config.json não pode travar quem salva outra coisa
+    if (parcial.contexto_atencao !== undefined || parcial.contexto_vermelho !== undefined) exigir((parcial.contexto_atencao ?? cfg.contexto_atencao ?? 200_000) < (parcial.contexto_vermelho ?? cfg.contexto_vermelho ?? 300_000), 400, 'o limite de atenção tem de ser menor que o vermelho');
     if (b.contexto !== undefined) parcial.contexto = String(b.contexto).slice(0, 20_000);
     if (b.atualizar_sozinho !== undefined) parcial.atualizar_sozinho = !!b.atualizar_sozinho;
     if (b.pensamento_no_palco !== undefined) parcial.pensamento_no_palco = !!b.pensamento_no_palco;

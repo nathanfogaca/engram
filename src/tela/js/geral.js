@@ -174,7 +174,9 @@ export class PainelGeral {
     ctxAtencao.step = ctxVermelho.step = 10000;
     // o Ajustes é um <dialog> modal: um avisar() sairia por trás dele. Os erros ficam aqui, ao lado do botão Salvar.
     const msgSalvar = el("small", { class: "aj-dica", style: { display: "none", color: "#ff8a9a" } });
-    const dizerErro = texto => { msgSalvar.textContent = texto || ""; msgSalvar.style.display = texto ? "inline" : "none"; };
+    const dizerErro = (texto, cor = "#ff8a9a") => { msgSalvar.textContent = texto || ""; msgSalvar.style.color = cor; msgSalvar.style.display = texto ? "inline" : "none"; };
+    // o painel é desenhado de novo depois de salvar: o resultado passa para o desenho novo
+    if (this.recado) { dizerErro(this.recado.texto, this.recado.cor); this.recado = null; }
     const contexto = el("textarea", { rows: 6, placeholder: "Texto que entra no prompt de todas as janelas: o mapa dos sistemas da empresa, regras da casa, quem cuida do quê…" });
     contexto.value = c.contexto || "";
     let atualizar = c.atualizar_sozinho, pensamento = c.pensamento_no_palco !== false, diario = c.diario_no_cerebro !== false, leve = !!c.modo_leve;
@@ -202,8 +204,7 @@ export class PainelGeral {
       try {
         const r = await api("/api/config", { json: corpo });
         aplicarLeve(leve);
-        if (r.aviso) avisar({ texto: `Salvo, mas: ${r.aviso}`, cor: "#ffc857", tempo: 9000 });
-        else avisar({ texto: "Ajustes salvos", cor: "#4ade9f" });
+        this.recado = r.aviso ? { texto: `Salvo, mas: ${r.aviso}`, cor: "#ffc857" } : { texto: "Ajustes salvos", cor: "#4ade9f" };
         await this.carregar();
       } catch (e) { dizerErro(e.message); }
     };
