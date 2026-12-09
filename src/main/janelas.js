@@ -961,9 +961,13 @@ class Janelas {
   medirUso(id, j) {
     if (!this.uso || !j.conversa) return;
     this.uso.atualizar(id, j.provedor, j.conversa).then(mudou => {
-      if (mudou) { this.avisar({ tipo: 'uso', sessao_id: id, uso: this.uso.resumo(id) }); try { this.conferirContexto(id); } catch { /* o aviso é um extra */ } }
+      if (mudou) this.avisar({ tipo: 'uso', sessao_id: id, uso: this.uso.resumo(id) });
       const e = this.uso.sessoes.get(id);
-      if (e && !j.conversa.endsWith('.zst') && e.lido < j.conversaTam && !e.incompleto && !e.lendo) setTimeout(() => this.medirUso(id, j), 50);
+      const outraVolta = e && !j.conversa.endsWith('.zst') && e.lido < j.conversaTam && !e.incompleto && !e.lendo;
+      if (outraVolta) setTimeout(() => this.medirUso(id, j), 50);
+      // só confere o contexto quando a leitura chegou ao fim: no meio de uma conversa grande lida em voltas, o contexto
+      // daquele ponto é antigo e daria um aviso falso
+      else if (mudou) { try { this.conferirContexto(id); } catch { /* o aviso é um extra */ } }
     }).catch(() => {});
   }
 
@@ -991,8 +995,14 @@ class Janelas {
   /** As linhas de carona para o maestro, uma vez cada (esvazia a lista). */
   linhasDeCarona(para) {
     if (!this.caronaContexto?.size || !this.ehMaestro(para)) return '';
-    const linhas = [...this.caronaContexto.values()].map(t => `aviso: ${t}.`);
-    this.caronaContexto.clear();
+    // cada palco tem o seu maestro: só as janelas do mesmo palco, e só as que ainda estão abertas
+    const palco = this.cerebro.palcoDe(para), meus = [];
+    for (const [id, t] of this.caronaContexto) {
+      if (!this.ativas.has(id)) this.caronaContexto.delete(id);
+      else if (this.cerebro.palcoDe(id) === palco) { meus.push(`aviso: ${t}.`); this.caronaContexto.delete(id); }
+    }
+    if (!meus.length) return '';
+    const linhas = meus;
     return `\n\n(Engram · ${linhas.join(' ')} Quem renova é a pessoa; não mande mensagem só por isso.)`;
   }
 
