@@ -51,10 +51,11 @@ function ferramentas(janelas) {
       }, ['modo']) },
     { name: 'renomear', description: 'Só para o maestro, quando a pessoa pedir. Muda o nome de uma janela aberta (pode ser você). O nome é único entre as janelas abertas; a conversa da janela continua a mesma.',
       inputSchema: objeto({ quem: { type: 'string', description: 'nome atual, como aparece em equipe' }, nome: { type: 'string', description: 'nome novo, até 40 letras' } }, ['quem', 'nome']) },
-    { name: 'remover_agente', description: 'Só para o maestro, e só quando a pessoa pedir ou concordar: nunca por conta própria. Tira agentes do seu palco fechando a janela deles, como a pessoa faz no × do cartão. A conversa de cada um fica salva (a pessoa pode retomar pela gaveta), mas o que estava em andamento se perde. Ou saem todos os pedidos ou nenhum. Você não fecha a sua própria janela. Se algum estiver trabalhando ou esperando a pessoa, o Engram recusa até você confirmar com ela (confirmar_ocupados=true). A resposta avisa se algum colega ficou sem caminho até você.',
+    { name: 'remover_agente', description: 'Só para o maestro, e só quando a pessoa pedir ou concordar: nunca por conta própria. Tira agentes do seu palco fechando a janela deles, como a pessoa faz no × do cartão. A conversa de cada um fica salva (a pessoa pode retomar pela gaveta), mas o que estava em andamento se perde. Ou saem todos os pedidos ou nenhum. Você não fecha a sua própria janela. Se algum estiver trabalhando, esperando a pessoa ou com mensagem na fila, o Engram recusa até você confirmar com ela (confirmar_ocupados=true); se quem sai revisa alguém que fica (as entregas desse colega passariam a ir sem revisão), recusa até confirmar_revisao=true. A resposta avisa se algum colega ficou sem caminho até você e quais tarefas do quadro estavam com quem saiu; cada saída entra no diário do palco.',
       inputSchema: objeto({
         agentes: { type: 'array', items: { type: 'string' }, description: 'nomes de quem sai, como aparecem em equipe' },
         confirmar_ocupados: { type: 'boolean', description: 'só depois de a pessoa concordar em fechar quem está no meio de um trabalho' },
+        confirmar_revisao: { type: 'boolean', description: 'só depois de a pessoa concordar em deixar sem revisão quem o agente que sai revisa' },
       }, ['agentes']) },
     { name: 'criar_setor', description: 'Só para o maestro, quando a pessoa pedir. Cria um setor no palco (uma área com nome, cor e instrução, como a pessoa desenha com o botão Setor) em volta dos agentes dados. Quem está dentro recebe a instrução do setor junto com cada tarefa, e o organizar_palco não tira ninguém de dentro. Se o retângulo em volta deles pegaria outro agente ou encostaria noutro setor, o Engram junta os cartões num lugar livre.',
       inputSchema: objeto({
@@ -145,7 +146,7 @@ async function tratar(janelas, sessao, m) {
         case 'desligar': return ok(texto(janelas.desligarJanelas(sessao, String(a.a ?? ''), String(a.b ?? ''), a.confirmar_revisao === true)));
         case 'organizar_palco': return ok(texto(janelas.organizarPalco(sessao, String(a.modo || ''), a.posicoes)));
         case 'renomear': return ok(texto(janelas.renomearPeloMaestro(sessao, String(a.quem ?? ''), String(a.nome ?? ''))));
-        case 'remover_agente': return ok(texto(janelas.removerAgentes(sessao, a.agentes, a.confirmar_ocupados === true)));
+        case 'remover_agente': return ok(texto(janelas.removerAgentes(sessao, a.agentes, a.confirmar_ocupados === true, a.confirmar_revisao === true)));
         case 'criar_setor': return ok(texto(janelas.criarSetor(sessao, a)));
         case 'editar_setor': return ok(texto(janelas.editarSetor(sessao, a)));
         case 'remover_setor': return ok(texto(janelas.removerSetor(sessao, a)));

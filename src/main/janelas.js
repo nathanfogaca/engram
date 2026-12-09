@@ -1560,7 +1560,7 @@ class Janelas {
    * O maestro tira agentes do palco dele, como a pessoa faz no × do cartão: a janela fecha e a conversa fica salva.
    * Ou fecha todos os pedidos ou nenhum. Quem está no meio de um trabalho (ou esperando a pessoa) só sai com a confirmação dela.
    */
-  removerAgentes(de, nomes, confirmarOcupados = false) {
+  removerAgentes(de, nomes, confirmarOcupados = false, confirmarRevisao = false) {
     if (!this.ehMaestro(de)) return 'Só o maestro tira agentes do palco. Peça à pessoa (ela fecha no × do cartão).';
     const palco = this.cerebro.palcoDe(de);
     const lista = (Array.isArray(nomes) ? nomes : [nomes]).map(n => String(n ?? '').trim()).filter(Boolean);
@@ -1572,13 +1572,29 @@ class Janelas {
       if (id === de) return 'Não tirei ninguém: você não fecha a sua própria janela. Se a pessoa quiser fechar o maestro, ela fecha no × do cartão.';
       if (!ids.includes(id)) ids.push(id);
     }
-    const ocupados = ids.filter(id => { const e = this.ativas.get(id)?.estado; return OCUPADO_ESTADO.has(e) || e === 'precisa de você'; });
+    // mensagem na fila também é trabalho: ela não volta pela gaveta se a janela fechar
+    const ocupados = ids.filter(id => { const j = this.ativas.get(id); return OCUPADO_ESTADO.has(j?.estado) || j?.estado === 'precisa de você' || j?.caixa.length > 0; });
     if (ocupados.length && !confirmarOcupados) {
-      const quem = ocupados.map(id => { const t = this.fazendo(id).tarefa; return `${this.nomeDe(id)} (${this.ativas.get(id).estado}${t ? `: ${t.assunto}` : ''})`; }).join('; ');
-      return `Não tirei ninguém: ${quem} ${ocupados.length > 1 ? 'estão' : 'está'} no meio de um trabalho, e fechar a janela interrompe e o que estava em andamento se perde. Confirme com a pessoa; se ela quiser mesmo, chame de novo com confirmar_ocupados=true.`;
+      const quem = ocupados.map(id => {
+        const j = this.ativas.get(id), t = this.fazendo(id).tarefa;
+        const fila = j.caixa.length ? `, ${j.caixa.length === 1 ? '1 mensagem' : `${j.caixa.length} mensagens`} na fila` : '';
+        return `${this.nomeDe(id)} (${j.estado}${fila}${t ? `: ${t.assunto}` : ''})`;
+      }).join('; ');
+      return `Não tirei ninguém: ${quem} ${ocupados.length > 1 ? 'estão' : 'está'} no meio de um trabalho, e fechar a janela interrompe: o que estava em andamento e as mensagens na fila se perdem. Confirme com a pessoa; se ela quiser mesmo, chame de novo com confirmar_ocupados=true.`;
+    }
+    const saem = new Set(ids);
+    // a linha e a revisão ficam no banco (voltam se a pessoa retomar), mas sem o revisor aberto o revisorAtivo
+    // deixa de valer: as entregas de quem fica passam a ir direto, sem revisão. Só esse caso trava.
+    const outro = c => (c.revisa === c.a ? c.b : c.a);
+    const revisoes = this.cerebro.conexoes().filter(c => c.revisa && saem.has(c.revisa) && this.ativas.has(outro(c)) && !saem.has(outro(c)));
+    if (revisoes.length && !confirmarRevisao) {
+      const quais = revisoes.map(c => {
+        const r = this.nomeDe(c.revisa), y = this.nomeDe(outro(c));
+        return `${r} revisa ${y}: sem ${r} aberto, as entregas de ${y} vão direto, sem revisão (a ligação volta se a pessoa retomar ${r})`;
+      }).join('; ');
+      return `Não tirei ninguém: ${quais}. Confirme com a pessoa; se ela quiser mesmo, chame de novo com confirmar_revisao=true.`;
     }
     // quem dependia de um deles para chegar até o maestro fica isolado: o maestro precisa saber
-    const saem = new Set(ids);
     const alcancaSem = x => {
       const vistos = new Set([x]), fila = [x];
       while (fila.length) {
@@ -1590,8 +1606,15 @@ class Janelas {
     };
     const isolados = this.abertasNoPalco(palco).filter(x => x !== de && !saem.has(x) && !this.ehMaestro(x) && this.alcanca(x, de) && !alcancaSem(x)).map(x => this.nomeDe(x));
     const fechados = [], falhas = [];
-    for (const id of ids) { const nome = this.nomeDe(id); try { (this.tirados ??= new Set()).add(id); this.fechar(id); fechados.push(nome); } catch (e) { this.tirados.delete(id); falhas.push(`${nome} (${e.message})`); } }
+    const semVolta = []; // tarefas do quadro que estavam com quem saiu: não vão voltar
+    for (const id of ids) {
+      const nome = this.nomeDe(id);
+      try { (this.tirados ??= new Set()).add(id); this.fechar(id); fechados.push(nome); } catch (e) { this.tirados.delete(id); falhas.push(`${nome} (${e.message})`); continue; }
+      try { semVolta.push(...(this.tarefas?.janelaFechada(de, id) || [])); } catch { /* o quadro nunca atrapalha o fechamento */ }
+    }
     let r = fechados.length ? `Tirei do palco: ${fechados.join(', ')}. A conversa de cada um fica salva: a pessoa pode retomar pela gaveta.` : 'Não tirei ninguém.';
+    if (semVolta.length) r += semVolta.length === 1 ? ` A tarefa ${semVolta[0]} estava com quem saiu e não vai voltar: decida o que fazer e marque como entregue no quadro (tarefas).`
+      : ` As tarefas ${semVolta.join(', ')} estavam com quem saiu e não vão voltar: decida o que fazer e marque como entregues no quadro (tarefas).`;
     if (falhas.length) r += ` Não consegui fechar: ${falhas.join(', ')}.`;
     if (isolados.length) r += ` Atenção: ${isolados.join(' e ')} ficou sem nenhum caminho até você: não recebe mais tarefas nem devolve resultados. Para religar, use ligar.`;
     return r;
