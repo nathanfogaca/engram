@@ -22,7 +22,9 @@ const { PERGUNTA_GERAL: PERGUNTA_TELA } = require('./provedores');
 const { lerPergunta, TECLAS, TRABALHANDO, trabalhandoNaTela, caixaDeEntrada } = require('./pergunta');
 const { notasDoComando, analisarCodex, resolver, trechosDoPatch, desescapar } = require('./notas-tocadas'); // linhas do cérebro e bolha do palco
 const OCUPADO_ESTADO = new Set(['pensando', 'trabalhando']);
-const INTERROMPE = new Set(['claude', 'codex']); // agentes em que o maestro pode interromper (Esc para o turno e o Engram percebe)
+// agentes em que o maestro pode interromper: o Esc para o turno e o Engram percebe, e o gancho do Claude diz quando o turno
+// foi digitado direto pela pessoa. O Codex fica de fora até ser provado com um agente de verdade (0.9.3).
+const INTERROMPE = new Set(['claude']);
 const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'remover_agente', 'interromper', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
 // as cores dos setores, as mesmas da tela (src/tela/js/setores.js)
 const CORES_SETOR = { violeta: '#8b7bff', ciano: '#38d6f5', magenta: '#e879f9', ambar: '#ffc857', verde: '#4ade9f', coral: '#ff7a6b' };
@@ -696,7 +698,7 @@ class Janelas {
     if (!this.cerebro.conectados(de).has(alvo)) return `Você não está ligado a ${nome} no palco. Só dá para interromper quem está ligado a você.`;
     if (this.revisorAtivo(de)) return 'As suas mensagens passam por um revisor: a ordem não chegaria direto. Use enviar.';
     const j = this.ativas.get(alvo);
-    if (!INTERROMPE.has(j.provedor)) return `Não interrompi: a interrupção pelo maestro funciona em Claude Code e Codex, e ${nome} é ${this.provedores.adaptador(j.provedor)?.nome || j.provedor}. Use enviar (a mensagem entra quando ele terminar o turno) ou peça à pessoa o botão Parar.`;
+    if (!INTERROMPE.has(j.provedor)) return `Não interrompi: a interrupção pelo maestro funciona só em Claude Code por enquanto, e ${nome} é ${this.provedores.adaptador(j.provedor)?.nome || j.provedor}. Use enviar (a mensagem entra quando ele terminar o turno) ou peça à pessoa o botão Parar.`;
     if (j.pergunta || j.estado === 'precisa de você') {
       return `Não interrompi: ${nome} está parado numa pergunta do terminal${j.pergunta?.texto ? ` ("${j.pergunta.texto}")` : ''}. Um Esc ali responderia a pergunta, e ela é da pessoa. Nada foi mandado. Se a ordem continua valendo, use enviar: ela entra quando a pessoa responder.`;
     }
@@ -731,7 +733,6 @@ class Janelas {
     if (entrando && entrando.n !== turno?.n) perdas += `${sobre({ ...entrando, quando: this.cerebro.mensagemQuando?.(entrando.n) }, 'O Esc também descartou')} Ela não volta sozinha: mande de novo ou dê a tarefa por resolvida.`;
     const antes = daPessoa ? ` Antes dela entra${daPessoa === 1 ? ' 1 mensagem' : `m ${daPessoa} mensagens`} da pessoa que já ${daPessoa === 1 ? 'estava' : 'estavam'} na fila.` : '';
     const fila = `${antes}${atras ? ` Depois dela entram as ${atras === 1 ? 'outra mensagem que já estava' : `${atras} mensagens que já estavam`} na fila.` : ''}`;
-    const codex = j.provedor === 'codex' ? ' No Codex o Engram não vê o que a pessoa digita direto no terminal: se ela tinha pedido algo ali, o turno interrompido era dela, e vale avisá-la.' : '';
     // espera ele parar (o Engram percebe em ~1,2 s) para dizer o que aconteceu
     const ate = Date.now() + espera;
     while (Date.now() < ate && this.ativas.get(alvo) === j && OCUPADO_ESTADO.has(j.estado) && !j.entregando) await new Promise(ok => setTimeout(ok, 250));
@@ -739,7 +740,7 @@ class Janelas {
     const inicio = parou
       ? `Interrompi ${nome}: ele parou, e a sua mensagem nº ${r.n} entra agora${daPessoa ? '' : ', na frente da fila'}.`
       : `Mandei o Esc a ${nome}, mas ele ainda não parou. A sua mensagem nº ${r.n} está ${daPessoa ? 'na fila, logo depois das da pessoa,' : 'na frente da fila'} e entra quando ele parar. Se continuar trabalhando, veja com ver_tela ou peça à pessoa o botão Parar.`;
-    return `${inicio}${fila}${perdas}${codex} Se alguém tinha digitado direto no terminal dele, isso pode entrar antes. Interromper deixa pela metade o que ele fazia (um arquivo, um commit): confira com ele.`;
+    return `${inicio}${fila}${perdas} Se alguém tinha digitado direto no terminal dele, isso pode entrar antes. Interromper deixa pela metade o que ele fazia (um arquivo, um commit): confira com ele.`;
   }
 
   marcarInterrupcao(j) {
