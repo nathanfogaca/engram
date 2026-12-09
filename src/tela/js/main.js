@@ -12,6 +12,7 @@ import { Cenas } from "./cenas.js";
 import { Cerebro } from "./cerebro.js";
 import { Gaveta } from "./gaveta.js";
 import { Leitor } from "./conversa.js";
+import { Esperando } from "./esperando.js";
 import { Contas, COR_AGENTE, iconeAgente } from "./contas.js";
 import { Ajustes } from "./ajustes.js";
 import { aplicarTema, aplicarLeve } from "./geral.js";
@@ -23,6 +24,7 @@ import { PainelPrevia, temPrevia } from "./previa.js";
 import { mostrarPedido, fecharPedido, conferirPedido } from "./pedido-ajustes.js";
 import { mostrarSegredo, fecharSegredo, conferirSegredo } from "./pedido-segredo.js";
 
+let esperando;
 let palco, palcos, quadro, cenas, fonteCerebro, cerebro, gaveta, leitor, contas, ajustes, codigo, fluxos, previa;
 let idsNotas = new Set();
 let contagemTipos = {};
@@ -345,6 +347,7 @@ function atualizarProvedores(dados) {
 function tratar(m, repetido = false) {
   if (!repetido) {
     palcos?.observar(m); // mapa, contagens e selos: até do que é de outro palco
+    esperando?.aoVivo(m); // o selo "esperando você" vale para todos os palcos e vistas
     if (palcos?.emTroca && DESENHA.has(m.tipo)) { palcos.fila.push(m); return; }
   }
   if (m.tipo === "cerebro_fonte") {
@@ -559,6 +562,7 @@ async function iniciar() {
   palco.aoNovo = papel => dialogoAgente(papel);
   cerebro = new Cerebro($("#cerebro-tela"), { aoAbrir: abrirNota, aoAgente: focarAgente });
   quadro = new Quadro({ palco, palcos, aoAbrirNota: abrirNota });
+  esperando = new Esperando({ aoAbrir: id => { focarAgente(id); setTimeout(() => abrirLeitor(id), 400); } });
   cenas = new Cenas({ palco, palcos });
   quadro.aoAbrir = () => cenas.fechar(true); // uma folha de baixo por vez
   cenas.aoAbrir = () => quadro.abrir(false, true);

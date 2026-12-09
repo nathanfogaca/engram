@@ -1,0 +1,19 @@
+/* "Esperando você": selo fixo (visível em todas as vistas) e a lista das perguntas do terminal */
+.esperando-selo { position: fixed; left: 18px; bottom: 46px; z-index: 45; display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px;
+  border: 1px solid rgb(255 200 87 / .55); background: rgb(var(--superficie) / .92); color: var(--ambar, #ffc857); font: 700 13px var(--sans, inherit); cursor: pointer;
+  box-shadow: 0 0 18px rgb(255 200 87 / .25); backdrop-filter: blur(8px); }
+.esperando-selo[hidden], .esperando-lista[hidden] { display: none; }
+.esperando-ponto { width: 9px; height: 9px; border-radius: 50%; background: var(--ambar, #ffc857); box-shadow: 0 0 10px var(--ambar, #ffc857); animation: esperando-pulso 1.6s ease-in-out infinite; }
+@keyframes esperando-pulso { 50% { opacity: .35; } }
+.esperando-lista { position: fixed; left: 18px; bottom: 92px; z-index: 46; width: min(520px, calc(100vw - 36px)); max-height: min(70vh, 640px); overflow: auto;
+  padding: 12px; border-radius: 14px; border: 1px solid rgb(255 200 87 / .35); background: rgb(var(--superficie) / .97); box-shadow: 0 18px 60px rgb(0 0 0 / .45); }
+.esperando-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 2px 4px 10px; }
+.esperando-topo small { color: var(--discreto); }
+.esperando-item { display: block; width: 100%; text-align: left; margin-top: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgb(255 255 255 / .08);
+  background: rgb(255 255 255 / .03); color: inherit; font: inherit; cursor: pointer; }
+.esperando-item:hover, .esperando-item:focus-visible { border-color: rgb(255 200 87 / .55); background: rgb(255 200 87 / .06); }
+.esperando-linha { display: flex; justify-content: space-between; gap: 10px; }
+.esperando-linha small, .esperando-pasta { color: var(--discreto); }
+.esperando-pergunta { margin-top: 4px; font-weight: 600; }
+.esperando-detalhe { margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; background: rgb(0 0 0 / .25); white-space: pre-wrap; word-break: break-word; font: 12px var(--mono, monospace); max-height: 160px; overflow: auto; }
+.esperando-opcoes { margin: 6px 0 0; padding-left: 20px; color: var(--discreto); font-size: 12px; }

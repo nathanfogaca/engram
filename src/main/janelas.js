@@ -215,7 +215,7 @@ class Janelas {
     if (!s) return null;
     s.posicao = this.cerebro.posicao(id);
     s.aberta = this.ativas.has(id);
-    if (s.aberta) { s.estado = this.ativas.get(id).estado; s.pergunta = this.ativas.get(id).pergunta; }
+    if (s.aberta) { const j = this.ativas.get(id); s.estado = j.estado; s.pergunta = j.pergunta; s.estado_desde = j.estadoDesde || null; }
     s.provedor = (s.provedor === 'gemini' ? 'antigravity' : s.provedor) || 'claude';
     s.palco = s.palco || 1;
     s.agente = this.provedores.adaptador(s.provedor)?.nome || s.provedor;
