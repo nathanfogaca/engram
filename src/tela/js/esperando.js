@@ -23,8 +23,9 @@ export class Esperando {
 
   async carregar() {
     try {
-      // as janelas abertas dos 3 palcos, com o estado ao vivo (o /api/sessoes traz só o que está no banco)
-      const palcos = await Promise.all([1, 2, 3].map(n => api(`/api/palco?palco=${n}`).catch(() => ({ janelas: [] }))));
+      // as janelas abertas de todos os palcos, com o estado ao vivo (o /api/sessoes traz só o que está no banco)
+      const max = Number((await api("/api/palcos").catch(() => ({}))).max) || 3;
+      const palcos = await Promise.all(Array.from({ length: max }, (_, i) => api(`/api/palco?palco=${i + 1}`).catch(() => ({ janelas: [] }))));
       for (const s of palcos.flatMap(p => p.janelas || [])) {
         this.nomes.set(s.id, s.nome);
         if (s.aberta && s.estado === ESTADO) this.itens.set(s.id, { pergunta: s.pergunta || null, desde: s.estado_desde || Date.now() });
@@ -44,7 +45,11 @@ export class Esperando {
     const id = m.sessao_id, item = this.itens.get(id);
     if (m.estado === ESTADO) {
       if (!item) this.itens.set(id, { pergunta: m.pergunta || null, desde: Date.now() });
-      else if (m.pergunta !== undefined) item.pergunta = m.pergunta;
+      else if (m.pergunta !== undefined) {
+        // outra pergunta logo em seguida (o título mudou): o "há quanto tempo" recomeça
+        if (m.pergunta?.titulo && item.pergunta?.titulo && m.pergunta.titulo !== item.pergunta.titulo) item.desde = Date.now();
+        item.pergunta = m.pergunta;
+      }
       this.desenhar();
     } else if (m.estado && item) {
       this.itens.delete(id);
@@ -65,6 +70,8 @@ export class Esperando {
   desenhar() {
     const n = this.itens.size;
     this.selo.hidden = n === 0;
+    // com o selo à vista, a dica do rodapé do Palco sai e ele ocupa o lugar dela (esperando.css)
+    if (n) document.documentElement.dataset.esperando = "1"; else delete document.documentElement.dataset.esperando;
     this.selo.replaceChildren(el("span", { class: "esperando-ponto" }), `${n} esperando você`);
     if (!n) this.alternar(false);
     else if (this.aberta) this.desenharLista();

@@ -17,3 +17,10 @@
 .esperando-pergunta { margin-top: 4px; font-weight: 600; }
 .esperando-detalhe { margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; background: rgb(0 0 0 / .25); white-space: pre-wrap; word-break: break-word; font: 12px var(--mono, monospace); max-height: 160px; overflow: auto; }
 .esperando-opcoes { margin: 6px 0 0; padding-left: 20px; color: var(--discreto); font-size: 12px; }
+/* no Palco, o selo fica no lugar da dica do rodapé (que sai enquanto há alguém esperando), na linha dos botões de baixo;
+   nas outras vistas o canto de baixo à esquerda tem painel e botões: o selo fica no centro, embaixo */
+[data-esperando="1"] .hud-dica { visibility: hidden; }
+:root:not([data-vista]) .esperando-selo, [data-vista="palco"] .esperando-selo { bottom: 20px; }
+:root:not([data-vista]) .esperando-lista, [data-vista="palco"] .esperando-lista { bottom: 66px; }
+[data-vista]:not([data-vista="palco"]) .esperando-selo { left: 50%; bottom: 10px; transform: translateX(-50%); }
+[data-vista]:not([data-vista="palco"]) .esperando-lista { left: 50%; bottom: 54px; transform: translateX(-50%); }

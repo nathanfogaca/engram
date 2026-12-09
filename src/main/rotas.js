@@ -359,7 +359,7 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
     const base = String(b.caminho || '').trim();
     exigir(require('./config').pastaArriscada(base), 400, 'só cria subpasta na pasta do usuário ou na raiz do disco');
     const nova = require('./config').subpastaLivre(base);
-    exigir(nova, 400, 'as subpastas Engram e Engram-trabalho já existem com conteúdo: escolha outra pasta');
+    exigir(nova, 400, 'a subpasta Engram-agentes já existe com conteúdo: escolha outra pasta');
     return { caminho: nova };
   }));
   rota('POST', '/api/escolher-pasta', async (_, b) => ({ caminho: await escolherArquivo({ titulo: String(b.titulo || 'Escolha uma pasta'), pasta: true }) }));
