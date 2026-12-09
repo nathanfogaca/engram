@@ -21,7 +21,7 @@ const { PERGUNTA_GERAL: PERGUNTA_TELA } = require('./provedores');
 const { lerPergunta, TECLAS, TRABALHANDO, trabalhandoNaTela, caixaDeEntrada } = require('./pergunta');
 const { notasDoComando, analisarCodex, resolver, trechosDoPatch, desescapar } = require('./notas-tocadas'); // linhas do cérebro e bolha do palco
 const OCUPADO_ESTADO = new Set(['pensando', 'trabalhando']);
-const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
+const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'remover_agente', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
 // as cores dos setores, as mesmas da tela (src/tela/js/setores.js)
 const CORES_SETOR = { violeta: '#8b7bff', ciano: '#38d6f5', magenta: '#e879f9', ambar: '#ffc857', verde: '#4ade9f', coral: '#ff7a6b' };
 const PESSOA = 'pessoa'; // remetente das mensagens que a pessoa digita na vista Conversa
@@ -576,7 +576,8 @@ class Janelas {
     this.cerebro.sessaoEncerrar(id); // saiu com o app rodando (/exit, ×): conta como encerrada
     // a posição dela fica (dá para retomar pela gaveta); a de quem saiu do histórico, não
     try { this.cerebro.posicoesLimpar(); } catch { /* fica para a próxima */ }
-    this.avisar({ tipo: 'sessao', sessao: this.info(id) });
+    // tirar: o maestro tirou a janela do palco (remover_agente): o cartão some da tela, em vez de ficar parado como "encerrada"
+    this.avisar({ tipo: 'sessao', sessao: this.info(id), tirar: !!this.tirados?.delete(id) });
   }
 
   escrever(id, texto) {
@@ -679,7 +680,10 @@ class Janelas {
     const tela = j.tela.texto(40);
     let pergunta = null;
     if (/trust this folder|trust the files in this folder|Do you trust/i.test(tela)) {
-      pergunta = { tipo: 'confiar_pasta', texto: 'O Claude pergunta se pode confiar na pasta de trabalho.', pasta: this.cfg.pasta_trabalho };
+      pergunta = { tipo: 'confiar_pasta', texto: 'O Claude pergunta se pode confiar na pasta de trabalho.', pasta: j.pasta || this.cfg.pasta_trabalho };
+      // a pessoa já respondeu que confia nesta mesma pasta desde que o Engram abriu: a resposta dela vale aqui também.
+      // Duas tentativas; se a pergunta continuar na tela, volta a ser pergunta para a pessoa.
+      if (this.pastasConfiadas?.has(normalPasta(pergunta.pasta)) && (j.confiouSozinha = (j.confiouSozinha || 0) + 1) <= 2) { this.responderConfianca(id, j); return; }
     } else if (Date.now() - j.criadaEm > 20_000 && /Enter to confirm|Esc to cancel|\(y\/n\)|Press Enter|Do you want to|❯\s*\d+\./i.test(tela)) {
       // só com cara de pergunta na tela: subir devagar (MCP lento, rede) não é pergunta
       pergunta = { tipo: 'terminal', texto: 'O agente está esperando uma resposta no terminal.' };
@@ -730,6 +734,24 @@ class Janelas {
     const j = this.ativas.get(id);
     if (!j || j.pergunta?.tipo !== 'confiar_pasta') throw new Error('não há pergunta de confiança aberta');
     if (!/trust this folder|trust the files in this folder|Do you trust/i.test(j.tela.texto(40))) throw new Error('a pergunta já saiu da tela');
+    this.responderConfianca(id, j);
+    // O Claude Code não guarda a confiança da pasta pessoal (pergunta de novo em toda abertura, em cada janela). A resposta
+    // que a pessoa deu aqui vale para as outras janelas desta mesma pasta, as que já perguntam e as que abrirem depois,
+    // até o Engram fechar. Fica só na memória: ao abrir o Engram de novo, a primeira janela volta a perguntar.
+    const pasta = normalPasta(j.pasta || this.cfg.pasta_trabalho);
+    (this.pastasConfiadas ??= new Set()).add(pasta);
+    let outras = 0;
+    for (const [oid, o] of this.ativas) {
+      if (oid === id || o.pergunta?.tipo !== 'confiar_pasta' || normalPasta(o.pasta || this.cfg.pasta_trabalho) !== pasta) continue;
+      if (!/trust this folder|trust the files in this folder|Do you trust/i.test(o.tela.texto(40))) continue;
+      this.responderConfianca(oid, o);
+      outras++;
+    }
+    return outras;
+  }
+
+  /** Marca "sim, confio" na pergunta de confiança desta janela e volta o cartão para "iniciando". */
+  responderConfianca(id, j) {
     j.escrever('\x1b[B'); // desce para "Yes, I trust this folder"
     setTimeout(() => j.escrever('\r'), 250);
     j.pergunta = null;
@@ -1485,6 +1507,47 @@ class Janelas {
     } catch (e) {
       return `Não renomeei: ${e.message}.`;
     }
+  }
+
+  /**
+   * O maestro tira agentes do palco dele, como a pessoa faz no × do cartão: a janela fecha e a conversa fica salva.
+   * Ou fecha todos os pedidos ou nenhum. Quem está no meio de um trabalho (ou esperando a pessoa) só sai com a confirmação dela.
+   */
+  removerAgentes(de, nomes, confirmarOcupados = false) {
+    if (!this.ehMaestro(de)) return 'Só o maestro tira agentes do palco. Peça à pessoa (ela fecha no × do cartão).';
+    const palco = this.cerebro.palcoDe(de);
+    const lista = (Array.isArray(nomes) ? nomes : [nomes]).map(n => String(n ?? '').trim()).filter(Boolean);
+    if (!lista.length) return 'Diga quem sai do palco, em agentes: ["nome", ...] (os nomes como aparecem em equipe).';
+    const ids = [];
+    for (const n of lista) {
+      const id = this.acharNoPalco(n, palco);
+      if (!id) return `Não tirei ninguém: ${this.naoAchei(n, palco)}`;
+      if (id === de) return 'Não tirei ninguém: você não fecha a sua própria janela. Se a pessoa quiser fechar o maestro, ela fecha no × do cartão.';
+      if (!ids.includes(id)) ids.push(id);
+    }
+    const ocupados = ids.filter(id => { const e = this.ativas.get(id)?.estado; return OCUPADO_ESTADO.has(e) || e === 'precisa de você'; });
+    if (ocupados.length && !confirmarOcupados) {
+      const quem = ocupados.map(id => { const t = this.fazendo(id).tarefa; return `${this.nomeDe(id)} (${this.ativas.get(id).estado}${t ? `: ${t.assunto}` : ''})`; }).join('; ');
+      return `Não tirei ninguém: ${quem} ${ocupados.length > 1 ? 'estão' : 'está'} no meio de um trabalho, e fechar a janela interrompe e o que estava em andamento se perde. Confirme com a pessoa; se ela quiser mesmo, chame de novo com confirmar_ocupados=true.`;
+    }
+    // quem dependia de um deles para chegar até o maestro fica isolado: o maestro precisa saber
+    const saem = new Set(ids);
+    const alcancaSem = x => {
+      const vistos = new Set([x]), fila = [x];
+      while (fila.length) {
+        const y = fila.shift();
+        if (y === de) return true;
+        for (const z of this.cerebro.conectados(y)) if (this.ativas.has(z) && !saem.has(z) && !vistos.has(z)) { vistos.add(z); fila.push(z); }
+      }
+      return false;
+    };
+    const isolados = this.abertasNoPalco(palco).filter(x => x !== de && !saem.has(x) && !this.ehMaestro(x) && this.alcanca(x, de) && !alcancaSem(x)).map(x => this.nomeDe(x));
+    const fechados = [], falhas = [];
+    for (const id of ids) { const nome = this.nomeDe(id); try { (this.tirados ??= new Set()).add(id); this.fechar(id); fechados.push(nome); } catch (e) { this.tirados.delete(id); falhas.push(`${nome} (${e.message})`); } }
+    let r = fechados.length ? `Tirei do palco: ${fechados.join(', ')}. A conversa de cada um fica salva: a pessoa pode retomar pela gaveta.` : 'Não tirei ninguém.';
+    if (falhas.length) r += ` Não consegui fechar: ${falhas.join(', ')}.`;
+    if (isolados.length) r += ` Atenção: ${isolados.join(' e ')} ficou sem nenhum caminho até você: não recebe mais tarefas nem devolve resultados. Para religar, use ligar.`;
+    return r;
   }
 
   // ---------------------------------------------------------------- setores pelo maestro

@@ -422,7 +422,8 @@ function tratar(m, repetido = false) {
         avisar({ rota: s.nome, texto: `entrou no palco · ${s.nome_modelo || nomeModelo(s.modelo, s.provedor)}`, cor: corModelo(s.modelo) });
       }
     } else {
-      palco.marcarEncerrada(s.id);
+      if (m.tirar) palco.remover(s.id); // o maestro tirou do palco (remover_agente): o cartão sai, como no segundo × da pessoa
+      else palco.marcarEncerrada(s.id);
       if (leitor.id === s.id) leitor.fechar();
     }
     if (leitor.aberto) leitor.abas();

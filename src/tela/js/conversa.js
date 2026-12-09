@@ -456,9 +456,13 @@ export class Conversa {
     this.perguntaAtual = p || null;
     if (!p) { this.aviso.hidden = true; return; }
     if (p.tipo === "confiar_pasta") {
-      this.montarAviso(`O Claude pergunta se pode confiar na pasta de trabalho: ${p.pasta}`, [
+      this.montarAviso(`O Claude pergunta se pode confiar na pasta de trabalho: ${p.pasta}. A sua resposta vale para todas as janelas desta pasta, até você fechar o Engram.`, [
         ["Confiar na pasta", async () => {
-          try { await api(`/api/sessoes/${this.id}/confiar`, { method: "POST" }); this.pergunta(null); }
+          try {
+            const r = await api(`/api/sessoes/${this.id}/confiar`, { method: "POST" });
+            this.pergunta(null);
+            if (r?.outras) avisar({ texto: `Confiança na pasta respondida em mais ${r.outras} ${r.outras > 1 ? "janelas" : "janela"}.` });
+          }
           catch (e) { avisar({ texto: e.message, cor: "#ff6b7d" }); }
         }, true],
         ["Ver no terminal", () => this.aoTerminal?.(), false],

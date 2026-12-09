@@ -196,8 +196,9 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
   });
   rota('POST', '/api/sessoes/:id/interromper', p => { janelas.interromper(p.id); return { ok: true }; });
   rota('POST', '/api/sessoes/:id/confiar', p => {
-    try { janelas.confiarPasta(p.id); } catch (e) { throw new ErroRota(400, e.message); }
-    return { ok: true };
+    let outras = 0;
+    try { outras = janelas.confiarPasta(p.id) || 0; } catch (e) { throw new ErroRota(400, e.message); }
+    return { ok: true, outras };
   });
   // responder, pela Conversa, a pergunta que o CLI do agente está fazendo no terminal (opção ou tecla)
   rota('POST', '/api/sessoes/:id/responder', async (p, b) => {
