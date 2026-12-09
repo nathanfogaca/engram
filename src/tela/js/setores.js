@@ -101,9 +101,10 @@ export class Setores {
   pintar(s) {
     Object.assign(s.el.style, { left: `${s.x}px`, top: `${s.y}px`, width: `${s.w}px`, height: `${s.h}px` });
     s.el.style.setProperty("--sc", s.cor);
-    s.elNome.textContent = s.nome;
-    s.elMarca.textContent = s.nome;
-    s.elMarca.style.fontSize = `${Math.round(Math.min(s.h * 0.5, s.w / Math.max(2, s.nome.length * 0.72)))}px`;
+    // só quando muda: trocar o texto a cada passo de um arrasto refaz o layout do nome gigante do fundo
+    if (s.elNome.textContent !== s.nome) { s.elNome.textContent = s.nome; s.elMarca.textContent = s.nome; }
+    const fonte = `${Math.round(Math.min(s.h * 0.5, s.w / Math.max(2, s.nome.length * 0.72)))}px`;
+    if (s.elMarca.style.fontSize !== fonte) s.elMarca.style.fontSize = fonte;
   }
 
   caixas() { return [...this.lista.values()].map(s => ({ x: s.x, y: s.y - 60, w: s.w, h: s.h + 60 })); }
@@ -215,17 +216,25 @@ export class Setores {
     const ini = { x: e.clientX, y: e.clientY, sx: s.x, sy: s.y };
     s.arrastando = true;
     s.el.classList.add("movendo", soArea ? "so-area" : "com-agentes");
+    // a área e os cartões andam por "translate", cada um na sua camada (a classe "movendo" e o levar() do palco): o navegador
+    // só desloca a imagem pronta. Com left/top ele repintava a cada passo a área inteira, com o nome gigante e o brilho.
+    const ids = new Set(membros.map(([c]) => c.id));
+    const fios = [...this.palco.fios.values()].filter(f => ids.has(f.a) || ids.has(f.b));
     const mover = ev => {
       const dx = (ev.clientX - ini.x) / z, dy = (ev.clientY - ini.y) / z;
       s.x = ini.sx + dx; s.y = ini.sy + dy;
-      this.pintar(s);
-      for (const [c, cx, cy] of membros) { c.x = cx + dx; c.y = cy + dy; this.palco.posicionar(c); }
-      if (membros.length) this.palco.redesenharFios();
+      s.el.style.translate = `${dx}px ${dy}px`;
+      for (const [c, cx, cy] of membros) { c.x = cx + dx; c.y = cy + dy; this.palco.levar(c); }
+      for (const f of fios) this.palco.desenharFio(f);
+      for (const id of ids) this.palco.automacoes?.redesenhar(id);
     };
     const soltar = () => {
       window.removeEventListener("pointermove", mover);
       s.arrastando = false;
       s.el.classList.remove("movendo", "so-area", "com-agentes");
+      s.el.style.translate = "";
+      this.pintar(s);
+      for (const [c] of membros) this.palco.pousar(c);
       if (s.x === ini.sx && s.y === ini.sy) return;
       this.salvar(s);
       for (const [c] of membros) this.palco.salvarPosicao(c);

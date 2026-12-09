@@ -298,6 +298,8 @@ mark { background: rgb(var(--acento1) / .3); color: var(--texto-forte); border-r
   animation: apagar-flash 1.1s var(--suave) forwards;
 }
 @keyframes apagar-flash { to { opacity: 0; } }
+/* arrastando: camada própria, anda por "translate" (palco.js, levar) */
+.cartao.levando { will-change: transform; }
 .cartao.ocupado { box-shadow: 0 0 0 1px color-mix(in srgb, var(--cor) 40%, transparent), 0 0 70px -6px color-mix(in srgb, var(--cor) 55%, transparent), 0 28px 70px rgba(0, 0, 0, .6); }
 .cartao.ocupado .anel, .cartao.atencao .anel { opacity: 1; }
 .cartao.ocupado .anel i { animation: girar-anel 2s linear infinite; will-change: transform; }
@@ -463,9 +465,12 @@ mark { background: rgb(var(--acento1) / .3); color: var(--texto-forte); border-r
 .conv-md ul, .conv-md ol { padding-left: 20px; }
 .conv-md h1, .conv-md h2, .conv-md h3 { font-size: 1.05em; margin: 12px 0 4px; }
 .conv-md code { background: rgb(var(--tinta) / .07); padding: 1px 5px; border-radius: 5px; font-size: .9em; }
-.conv-md pre { background: var(--codigo); border: 1px solid var(--borda); border-radius: 10px; padding: 10px 12px; overflow: auto; font-size: 12.5px; }
+/* sem overflow aqui: só o bloco em que o texto não cabe vira área de rolagem, pela classe "rola" (conversa.js). Nem clip:
+   o recorte também custa uma camada por bloco ao navegador */
+.conv-md pre { background: var(--codigo); border: 1px solid var(--borda); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; }
+.conv-md :is(pre, table).rola { overflow: auto; }
 .conv-md pre code { background: none; padding: 0; }
-.conv-md table { border-collapse: collapse; font-size: .92em; display: block; overflow: auto; margin: 8px 0; }
+.conv-md table { border-collapse: collapse; font-size: .92em; display: block; margin: 8px 0; }
 .conv-md th, .conv-md td { border: 1px solid var(--borda); padding: 4px 9px; text-align: left; }
 .conv-md th { background: rgb(var(--tinta) / .04); }
 .conv-md blockquote { margin: 6px 0; padding: 2px 12px; border-left: 3px solid color-mix(in srgb, var(--cor) 60%, transparent); color: var(--discreto); }
@@ -1908,7 +1913,7 @@ textarea#sql:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4
    Pôr do sol dos anos 80: sol listrado que desce, grade em perspectiva correndo, palmeiras em silhueta e neon rosa e ciano.
    Só CSS e SVG embutido, mais um ladrilho pequeno de estrelas. */
 :root[data-tema="vice-80"] {
-  --bg: #12041f; --superficie: 30 10 54; --superficie-alta: 44 16 72; --veu: 10 3 22;
+  --bg: #12041f; --superficie: 30 10 54; --superficie-alta: 44 16 72; --veu: 10 3 22; --setor-chapa: .55;
   --acento1: 255 113 206; --acento2: 1 205 254; --acento3: 255 204 0;
   --texto: #fff3f8; --discreto: #c9a8d8; --apagado: #7d5f95; --codigo: #160726; --fundo-terminal: #12051f;
   --raio: 6px; --rosa: #ff71ce; --ciano: #01cdfe; --palma: url("temas/vice-80/palma.svg");
@@ -2513,7 +2518,9 @@ textarea#sql:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4
   }
   .conversa > * { --cor: #7a4a12; }
   /* o pé da folha é dos objetos (poção, ampulheta, rolo): a conversa parada no fim deixa esse pedaço livre, sem texto por cima */
-  .conv-rolo { padding: 20px 24px 62px; }
+  /* will-change: a conversa rola sobre o pergaminho, sem fundo próprio, e sem isto o navegador não faz dela uma camada de rolagem:
+     reorganizava todas as camadas do palco a cada quadro (10 ms por quadro com 16 conversas abertas) */
+  .conv-rolo { padding: 20px 24px 62px; will-change: scroll-position; }
   .conv-md a { color: #7a1c0e; }
   .conversa :is(.conv-de b, .conv-selo) { color: color-mix(in srgb, var(--de) 16%, #0d0d0d); }
   .conversa .conv-selo { border-color: color-mix(in srgb, var(--de) 50%, #0d0d0d); }

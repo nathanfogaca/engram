@@ -32,6 +32,8 @@ const tamanhoLegivel = n => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).t
 const ehImagem = nome => /\.(png|jpe?g|gif|webp|bmp)$/i.test(nome);
 const icone = nome => (ehImagem(nome) ? "🖼" : /\.(log|txt|csv|sql|json|md)$/i.test(nome) ? "📄" : /\.pdf$/i.test(nome) ? "📕" : /\.(xlsx?|ods)$/i.test(nome) ? "📊" : "📎");
 
+const BLOCOS = ".conv-md pre, .conv-md table";
+
 export class Conversa {
   constructor(id, { cor = "#a5b4fc", grande = false, aoTerminal = null, nome = "o agente" } = {}) {
     this.id = id;
@@ -65,6 +67,8 @@ export class Conversa {
     this.aviso = el("div", { class: "conv-aviso", hidden: true }, this.avisoTexto, this.avisoDetalhe, this.avisoOpcoes, this.avisoBotoes);
     this.perguntaAtual = null;
     this.rolo = el("div", { class: "conv-rolo" }, this.vazio, this.lista, this.digitando, this.aviso);
+    this.blocosNovos = [];
+    new ResizeObserver(() => { const w = this.rolo.clientWidth; if (w !== this.larguraRolo) { this.larguraRolo = w; this.medirBlocos(true); } }).observe(this.rolo);
 
     this.chipsAnexo = el("div", { class: "conv-anexos", hidden: true });
     this.entrada = el("textarea", {
@@ -245,6 +249,7 @@ export class Conversa {
     for (const item of itens) {
       const no = this.montar(item);
       if (!no) continue;
+      this.blocosNovos.push(...no.querySelectorAll(BLOCOS));
       if (!animar) no.style.animation = "none";
       if (no.classList.contains("conv-ferr")) {
         let grupo = this.lista.lastElementChild;
@@ -259,7 +264,26 @@ export class Conversa {
       }
     }
     this.vazio.hidden = this.lista.children.length > 0;
+    if (this.blocosNovos.length) this.medirBlocos();
     if (estavaNoFim && animar) this.rolarFim(true);
+  }
+
+  /**
+   * Bloco de código e tabela só viram área de rolagem (classe "rola") quando o texto de fato não cabe na largura. Cada área de
+   * rolagem custa uma camada de composição ao navegador; com overflow: auto em todos, 16 conversas abertas davam centenas, e
+   * ele gastava 11 ms por quadro só para organizá-las (o palco inteiro caía para 40 quadros por segundo).
+   */
+  medirBlocos(todos = false) {
+    if (todos) this.medirTodos = true;
+    if (this.medindo) return;
+    this.medindo = requestAnimationFrame(() => {
+      this.medindo = 0;
+      const blocos = this.medirTodos ? [...this.lista.querySelectorAll(BLOCOS)] : this.blocosNovos;
+      this.medirTodos = false;
+      this.blocosNovos = [];
+      const largos = blocos.map(b => b.clientWidth > 0 && b.scrollWidth > b.clientWidth + 1); // lê tudo antes de escrever
+      blocos.forEach((b, i) => b.classList.toggle("rola", largos[i]));
+    });
   }
 
   montar(it) {

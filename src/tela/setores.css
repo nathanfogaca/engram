@@ -3,24 +3,34 @@
 
 #setores { position: absolute; left: 0; top: 0; }
 .setor { --sc: #8b7bff; position: absolute; pointer-events: none; }
+/* A área tem de aparecer em cima de qualquer fundo de tema (desenho claro, escuro, cheio de detalhe). Só a tinta da cor do setor
+   sumia nos temas ilustrados e no claro. Então são três coisas: uma "chapa" na cor do véu do tema, que apaga um pouco o desenho de
+   trás (--setor-chapa: quanto; o tema pode pedir mais), a tinta da cor do setor por cima (--t1 e --t2) e uma borda firme, que
+   engrossa quando o palco está afastado para não virar um fio. */
 .setor-fundo {
+  --t1: 26%; --t2: 13%; --chapa: var(--setor-chapa, .3);
   position: absolute; inset: 0; border-radius: 26px;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--sc) 11%, transparent), color-mix(in srgb, var(--sc) 4%, transparent));
-  border: 1.5px dashed color-mix(in srgb, var(--sc) 55%, transparent);
-  box-shadow: inset 0 0 90px color-mix(in srgb, var(--sc) 9%, transparent), 0 0 44px -10px color-mix(in srgb, var(--sc) 35%, transparent);
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--sc) var(--t1), transparent), color-mix(in srgb, var(--sc) var(--t2), transparent)),
+    rgb(var(--veu) / var(--chapa));
+  border: 2px dashed color-mix(in srgb, var(--sc) 88%, rgb(var(--tinta)));
+  box-shadow: inset 0 0 90px color-mix(in srgb, var(--sc) 16%, transparent), 0 0 0 1px rgb(var(--veu) / .45), 0 0 44px -10px color-mix(in srgb, var(--sc) 45%, transparent);
   transition: background .3s, box-shadow .3s, border-color .3s;
 }
+#palco.setores-longe .setor-fundo { border-width: 6px; }
 .setor.nasce .setor-fundo { animation: setor-nasce .9s var(--mola) both; }
 @keyframes setor-nasce { from { opacity: 0; transform: scale(.94); } }
 .setor.saindo { animation: setor-sai .38s var(--suave) forwards; }
 @keyframes setor-sai { to { opacity: 0; transform: scale(.97); } }
 /* um cartão vai cair neste setor */
 .setor.alvo .setor-fundo {
-  border-style: solid; border-color: var(--sc); background: color-mix(in srgb, var(--sc) 17%, transparent);
-  box-shadow: inset 0 0 130px color-mix(in srgb, var(--sc) 22%, transparent), 0 0 80px -6px color-mix(in srgb, var(--sc) 65%, transparent);
+  --t1: 40%; --t2: 28%; border-style: solid; border-color: var(--sc);
+  box-shadow: inset 0 0 130px color-mix(in srgb, var(--sc) 30%, transparent), 0 0 0 1px rgb(var(--veu) / .45), 0 0 80px -6px color-mix(in srgb, var(--sc) 65%, transparent);
 }
-.setor.movendo .setor-fundo { border-style: solid; box-shadow: inset 0 0 110px color-mix(in srgb, var(--sc) 18%, transparent), 0 0 70px -8px color-mix(in srgb, var(--sc) 55%, transparent); }
-.setor.movendo.so-area .setor-fundo { border-style: dashed; background: color-mix(in srgb, var(--sc) 7%, transparent); }
+/* arrastando: a área vira uma camada própria e anda por "translate" (setores.js) */
+.setor.movendo { will-change: transform; }
+.setor.movendo .setor-fundo { border-style: solid; box-shadow: inset 0 0 110px color-mix(in srgb, var(--sc) 24%, transparent), 0 0 0 1px rgb(var(--veu) / .45), 0 0 70px -8px color-mix(in srgb, var(--sc) 55%, transparent); }
+.setor.movendo.so-area .setor-fundo { --t1: 12%; --t2: 7%; --chapa: .12; border-style: dashed; }
 
 .setor-etiqueta {
   position: absolute; left: 16px; bottom: calc(100% + 9px); pointer-events: auto; display: flex; align-items: center; gap: 8px;

@@ -14,6 +14,7 @@ import { trancar, ladrilhar, estiloDoFio } from "./tranca.js";
 import { Cordas } from "./cordas.js";
 
 const TAM = { w: 700, h: 470 };
+const LONGE = 0.4; // abaixo deste zoom as animações miúdas do cartão (orbe, olho, estado, pontinhos) não se veem
 const ROTULO = {
   iniciando: "iniciando…", pronta: "pronta", pensando: "pensando…", trabalhando: "trabalhando…",
   "esperando você": "esperando você", "precisa de você": "precisa de você", encerrada: "encerrada",
@@ -50,6 +51,7 @@ export class Palco {
     this.aoRetomar = aoRetomar;
     this.aoLer = aoLer;
     this.instalar();
+    this.instalarEconomia();
     this.setores = new Setores(this);
     this.automacoes = new Automacoes(this);
     this.aplicar();
@@ -80,8 +82,10 @@ export class Palco {
   // para pintar a cada repintura: os fios caíam para 23 quadros por segundo e ficavam assim até o próximo zoom.
   movendo(zoom = false) {
     if (zoom) this.mundo.classList.add("movendo");
+    this.emGesto?.("camera", true);
     clearTimeout(this.timerMovendo);
     this.timerMovendo = setTimeout(() => {
+      this.emGesto?.("camera", false);
       if (this.mundo.classList.contains("movendo")) {
         this.mundo.classList.remove("movendo");
         // um empurrão invisível na escala (0,002%), no mesmo quadro em que a camada sai: é a mudança de escala que faz o
@@ -106,8 +110,9 @@ export class Palco {
       clearTimeout(this.timerMovendo);
       this.mundo.classList.remove("movendo");
       this.mundo.classList.add("animando");
+      this.emGesto?.("voo", true);
       clearTimeout(this.timerAnim);
-      this.timerAnim = setTimeout(() => this.mundo.classList.remove("animando"), 760);
+      this.timerAnim = setTimeout(() => { this.mundo.classList.remove("animando"); this.emGesto?.("voo", false); }, 760);
     }
     // posição em ponto inteiro da tela: com meio ponto de diferença de um quadro para o outro (touchpad, tela com escala
     // de 125%) o navegador redesenha tudo a cada quadro do arrasto para manter a letra nítida
@@ -121,8 +126,69 @@ export class Palco {
     const pct = `${Math.round(z * 100)}%`;
     if (pct !== this.pct) { this.pct = pct; const e = $("#zoom-pct"); if (e.firstChild?.nodeType === 3) e.firstChild.nodeValue = pct; else e.textContent = pct; }
     this.setores?.aoCamera(z);
+    if ((z < LONGE) !== this.longe) { this.longe = z < LONGE; this.economizar?.(); }
     this.cordas.aoVer(animado, this.vistaAntes);
     this.vistaAntes = { x, y, z };
+  }
+
+  // ---------------------------------------------------------------- economia de animação
+  // Cada animação CSS em andamento custa um pouco da linha principal a CADA quadro (o navegador recalcula o estilo e a camada do
+  // elemento), mesmo as que só mexem em transform e opacity. Um cartão trabalhando tem de 8 a 10 (anel, orbe, olho, estado, os
+  // três pontinhos, o ponto da ferramenta, o enfeite do tema): com 16 agentes são mais de 150, e a tela ficava a 40 quadros por
+  // segundo parada e a 20 arrastando. Então as que se repetem sem fim param quando não fazem falta: durante um gesto (arrastar,
+  // zoom, voo da câmera), nos cartões fora da tela, as miúdas com o palco afastado, e todas com o palco escondido (Cérebro,
+  // Código, Fluxos). É pela API de animação, e não por uma classe no topo da página, para não recalcular o estilo de tudo.
+  instalarEconomia() {
+    this.gestos = new Set();
+    this.pausadas = new WeakSet();
+    this.foraDaTela = new WeakSet();
+    this.longe = false;
+    this.olheiro = new IntersectionObserver(es => {
+      for (const e of es) { if (e.isIntersecting) this.foraDaTela.delete(e.target); else this.foraDaTela.add(e.target); }
+      this.economizar();
+    }, { rootMargin: "160px" });
+    // qualquer arrasto que comece no palco: fundo, cartão, canto, setor, automação, lembrete, linha
+    let aperto = null;
+    this.raiz.addEventListener("pointerdown", e => { if (e.button === 0) aperto = { x: e.clientX, y: e.clientY, on: false }; }, true);
+    window.addEventListener("pointermove", e => {
+      if (aperto && !aperto.on && (e.buttons & 1) && Math.hypot(e.clientX - aperto.x, e.clientY - aperto.y) > 3) { aperto.on = true; this.emGesto("arrasto", true); }
+    }, true);
+    const fim = () => { if (aperto?.on) this.emGesto("arrasto", false); aperto = null; };
+    window.addEventListener("pointerup", fim, true);
+    window.addEventListener("pointercancel", fim, true);
+    window.addEventListener("blur", fim);
+    const oculto = () => this.emGesto("oculto", this.raiz.classList.contains("oculta"));
+    new MutationObserver(oculto).observe(this.raiz, { attributes: true, attributeFilter: ["class"] });
+    oculto();
+    // a animação que começa depois (um agente que passa a trabalhar fora da tela) entra na conta
+    document.addEventListener("animationstart", () => this.economizar(), true);
+  }
+
+  emGesto(motivo, ligado) {
+    const antes = this.gestos.size > 0;
+    if (ligado) this.gestos.add(motivo); else this.gestos.delete(motivo);
+    if (antes !== this.gestos.size > 0) { cancelAnimationFrame(this.quadroEco); this.quadroEco = 0; this.aplicarEconomia(); }
+  }
+
+  economizar() {
+    if (this.quadroEco) return;
+    this.quadroEco = requestAnimationFrame(() => { this.quadroEco = 0; this.aplicarEconomia(); });
+  }
+
+  aplicarEconomia() {
+    const oculto = this.gestos.has("oculto"), ativo = this.gestos.size > (oculto ? 1 : 0); // ativo: arrasto, zoom ou voo em andamento
+    for (const a of document.getAnimations()) {
+      if (!(a instanceof CSSAnimation)) continue; // as transições acabam sozinhas
+      const alvo = a.effect?.target;
+      if (!alvo) continue;
+      const cartao = alvo.closest(".cartao");
+      const doPalco = cartao || this.raiz.contains(alvo) || alvo.closest(".aurora");
+      // durante um gesto param todas, até a do logo: uma só animação na tela já obriga o navegador a um quadro inteiro
+      let parar = ativo || !!(oculto && doPalco) || !!(cartao && (this.foraDaTela.has(cartao) || (this.longe && alvo !== cartao && alvo.closest(".cab, .conv-digitando, .conv-ferr"))));
+      if (parar && a.effect.getComputedTiming().iterations !== Infinity) parar = false; // a que toca uma vez só segue até o fim
+      if (parar) { if (a.playState === "running") { a.pause(); this.pausadas.add(a); } }
+      else if (this.pausadas.has(a)) { this.pausadas.delete(a); if (a.playState === "paused") a.play(); }
+    }
   }
 
   telaParaMundo(x, y) {
@@ -239,7 +305,7 @@ export class Palco {
     } else if (g.tipo === "mover") {
       g.c.x = g.cx + dx / this.v.z;
       g.c.y = g.cy + dy / this.v.z;
-      this.posicionar(g.c);
+      this.levar(g.c);
       this.redesenharFios(g.c.id);
       this.setores.aoMoverCartao(g.c);
     } else if (g.tipo === "redim") {
@@ -261,6 +327,7 @@ export class Palco {
     this.raiz.classList.remove("arrastando");
     if (g.tipo === "mover" || g.tipo === "redim") {
       if (g.tipo === "redim") this.ajustarTerm(g.c);
+      this.pousar(g.c);
       this.salvarPosicao(g.c);
       this.setores.aoSoltarCartao();
     } else if (g.tipo === "ligar") {
@@ -377,6 +444,7 @@ export class Palco {
     this.camada.append(c.el);
     this.posicionar(c);
     this.cartoes.set(info.id, c);
+    this.olheiro.observe(c.el);
     this.trazerFrente(c);
     this.ligarPendentes(info.id);
     this.setores.atualizarMembros(false);
@@ -518,6 +586,8 @@ ${NOTA_CUSTO}`;
   }
 
   posicionar(c) {
+    if (c.levando) { c.levando = false; c.el.classList.remove("levando"); c.el.style.translate = ""; }
+    c.lx = c.x; c.ly = c.y; // o que está escrito em left/top: levar() desloca a partir daqui
     Object.assign(c.el.style, { left: `${c.x}px`, top: `${c.y}px`, width: `${c.w}px`, height: `${c.h}px` });
     this.posicionarBolha(c);
   }
@@ -630,6 +700,7 @@ ${NOTA_CUSTO}`;
     if (!c) return;
     for (const f of [...this.fios.values()]) if (f.a === id || f.b === id) this.desligarLocal(f.a, f.b);
     this.cartoes.delete(id);
+    this.olheiro.unobserve(c.el);
     this.automacoes.redesenhar(id); // a linha da automação some junto (volta se o agente for retomado)
     this.esconderBolha(c);
     this.setores.selecao.delete(id);
@@ -1114,6 +1185,21 @@ ${NOTA_CUSTO}`;
     c.bolha = { el: ancora, balao, arq, cont, codigo, fila: [], digitando: false, timer: 0 };
     this.posicionarBolha(c);
     return c.bolha;
+  }
+
+  /**
+   * Durante o arrasto o cartão anda por "translate" numa camada própria: o navegador só desloca a imagem que já está pronta.
+   * Com left/top a cada quadro ele repintava o cartão inteiro (conversa, moldura do tema) a cada passo do mouse. Ao soltar,
+   * pousar() passa a posição para left/top e desfaz a camada.
+   */
+  levar(c) {
+    if (!c.levando) { c.levando = true; c.el.classList.add("levando"); }
+    c.el.style.translate = `${c.x - c.lx}px ${c.y - c.ly}px`;
+    this.posicionarBolha(c);
+  }
+
+  pousar(c) {
+    if (c.levando) this.posicionar(c);
   }
 
   posicionarBolha(c) {
