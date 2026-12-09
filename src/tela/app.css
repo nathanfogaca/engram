@@ -1572,6 +1572,8 @@ textarea#sql:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4
   .aviso { border-radius: 9px; }
   /* no diálogo a moldura grossa é sombra, para não mudar a medida (a borda de 3 px cortava o rodapé) */
   .dlg { border: 1px solid var(--k); border-radius: 12px; box-shadow: 0 0 0 2px var(--k), 0 8px 0 2px rgb(11 23 16 / .28); }
+  /* o diálogo aqui é liso (superficie-alta), então o rodapé fixo do Novo agente tem o mesmo tom */
+  #form-agente footer { background: rgb(var(--superficie-alta)); }
   .dlg header h2 { font-family: var(--mon-fonte); font-variation-settings: "wght" 700, "wdth" 92; }
   .tema-cartao { border-width: 2px; }
 
