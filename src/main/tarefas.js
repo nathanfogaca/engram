@@ -83,7 +83,8 @@ class Tarefas {
   /**
    * Por que uma tarefa aberta não está andando, ou null se está. 'saiu': a janela do colega fechou. 'perdida': a
    * mensagem não está mais na fila dele e nunca chegou. 'parou': ele terminou o turno e não devolveu nada ao maestro
-   * (pode ter passado o resultado a outro colega, pode ser um aviso que não pedia resposta, pode ter esquecido).
+   * (pode ser um aviso que não pedia resposta, pode ter esquecido). Se ele mandou alguma mensagem depois de receber
+   * a tarefa (ao revisor, a um colega), ela está andando com outro: não é parada, mesmo com ele livre.
    */
   parada(t) {
     if (t.estado !== 'delegada' && t.estado !== 'andamento') return null;
@@ -94,6 +95,8 @@ class Tarefas {
       return !naFila && !j.entregando && Date.now() - new Date(t.criada).getTime() > FOLGA_PARADA ? 'perdida' : null;
     }
     if (!this.colegaLivre(j)) return null;
+    // (>=: o relógio do banco é em segundos; no mesmo segundo, melhor não marcar do que marcar errado)
+    if (t.andamento && this.q('SELECT 1 FROM mensagens WHERE de = ? AND quando >= ? LIMIT 1').get(t.para, t.andamento)) return null;
     const desde = this.livreDesde.get(t.para);
     if (!desde) { this.livreDesde.set(t.para, Date.now()); this.agendar(t.para); return null; } // começa a contar agora
     return Date.now() - desde >= FOLGA_PARADA ? 'parou' : null;
@@ -306,7 +309,7 @@ class Tarefas {
       delegadas_ainda_na_fila: lista.filter(t => t.estado === 'delegada' && !t.parada).map(item),
       entregues: lista.filter(t => t.estado === 'entregue').slice(0, 20).map(item),
     };
-    if (r.paradas_sem_devolutiva.length) r.o_que_fazer_com_as_paradas = 'O colega de cada uma está parado e a tarefa continua aberta. Marque como entregue (entregue: [n, ...]) a que já foi resolvida de outro jeito: o resultado foi para outro colega, era só um aviso ou uma correção sua, ou outra devolutiva já cobriu. Cobre do colega só a que ainda falta de verdade.';
+    if (r.paradas_sem_devolutiva.length) r.o_que_fazer_com_as_paradas = 'O colega de cada uma está parado e a tarefa continua aberta. Marque como entregue (entregue: [n, ...]) a que já foi resolvida de outro jeito: era só um aviso ou uma correção sua, o colega já disse que acabou, ou outra devolutiva já cobriu. Cobre do colega só a que ainda falta de verdade. (Tarefa que o colega passou a um revisor ou a outro colega não aparece aqui: ela continua andando.)';
     else delete r.paradas_sem_devolutiva;
     if (marcadas.length) r.marquei_como_entregues = marcadas;
     if (erros.length) r.nao_achei = `Não há tarefa sua com o número ${erros.join(', ')}.`;

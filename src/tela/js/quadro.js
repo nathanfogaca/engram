@@ -11,7 +11,7 @@ const DIAS = { hoje: 1, 3: 3, tudo: 3650 };
 // tarefa aberta que não está andando (o main diz o motivo em t.parada)
 const PARADA = { parou: "parou sem devolver", saiu: "o colega fechou a janela", perdida: "a mensagem não chegou" };
 const PARADA_TEXTO = {
-  parou: nome => `${nome} terminou o turno e não devolveu esta tarefa ao maestro. Pode ter passado o resultado a outro colega, pode ser um aviso que não pedia resposta, ou pode ter esquecido. Se já está resolvida, marque como entregue.`,
+  parou: nome => `${nome} terminou o turno e não devolveu esta tarefa ao maestro. Pode ser um aviso que não pedia resposta, ou pode ter esquecido. Se já está resolvida, marque como entregue.`,
   saiu: nome => `A janela de ${nome} foi fechada com esta tarefa aberta: ela não vai voltar sozinha. Marque como entregue para tirar do quadro.`,
   perdida: nome => `A mensagem desta tarefa não está mais na fila de ${nome} e nunca chegou a ele. Peça ao maestro para mandar de novo, ou marque como entregue para tirar do quadro.`,
 };
@@ -171,7 +171,7 @@ export class Quadro {
     const quem = ida ? [pessoa(t.nome_de, t.de), el("span", { class: "seta", text: "→" }), pessoa(t.nome_para, t.para)]
       : [pessoa(t.nome_devolutiva_de || t.nome_para, t.devolutiva_de || t.para), el("span", { class: "seta", text: "↩" }), pessoa(t.nome_de, t.de)];
     const cor = t.setor ? this.setorCor(t.setor) : null;
-    const c = el("div", { class: `q-tarefa ${t.estado}${t.parada ? " parada" : ""}`, "data-n": t.n, "data-est": t.estado, style: { "--tc": `var(--c-${t.estado})` } },
+    const c = el("div", { class: `q-tarefa ${t.estado}${t.parada ? " parada" : ""}`, "data-n": t.n, "data-est": t.estado, style: { "--tc": `var(--c-${t.parada ? "devolvida" : t.estado})` } },
       el("div", { class: "q-quem" }, ...quem, el("span", { class: "ha", "data-n": t.n, text: haTexto(momento(t)) })),
       el("p", { class: "q-assunto", text: t.assunto, title: t.assunto }),
       el("div", { class: "q-tags" }, el("span", { text: `#${t.n}` }),
