@@ -164,6 +164,40 @@ class Uso {
     return { modelo: e.modelo, conversa: { ...e.total }, hoje: { ...(e.dias.get(dia) || vazio()) } };
   }
 
+  /**
+   * A tabela "por janela": soma os dias de todas as conversas acompanhadas (a mesma conta do cartão, dia a dia),
+   * agrupando pelo NOME da janela (uma janela renovada tem várias sessões) e separando por plano: Claude e Codex
+   * não dividem o mesmo limite. `periodo`: 'hoje' ou '30d' (dias do calendário, contando hoje).
+   * A parte de cada janela é do custo estimado do plano; sem preço (Codex), dos tokens.
+   */
+  porJanela(periodo, nomeDe, agora = new Date()) {
+    const corte = periodo === '30d' ? diaDe(new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() - 29)) : diaDe(agora);
+    const planos = { claude: new Map(), codex: new Map() };
+    for (const [id, e] of this.sessoes) {
+      const mapa = planos[e.provedor];
+      if (!mapa) continue;
+      const nome = nomeDe(id) || 'janela removida';
+      const t = vazio();
+      for (const [dia, v] of e.dias) if (dia >= corte && dia <= diaDe(agora)) somar(t, v);
+      if (!t.respostas) continue;
+      const l = mapa.get(nome) || { ...vazio(), sessoes: 0 };
+      somar(l, t); l.sessoes++; // somar() percorre as chaves de l: o nome entra depois, para não virar "nome0"
+      mapa.set(nome, l);
+    }
+    const saida = {};
+    for (const [plano, mapa] of Object.entries(planos)) {
+      const linhas = [...mapa].map(([nome, l]) => ({ nome, ...l, tokens: l.entrada + l.cache_lida + l.cache_escrita + l.saida }));
+      const total = vazio();
+      for (const l of linhas) somar(total, l);
+      const porCusto = total.custo > 0;
+      const base = porCusto ? total.custo : linhas.reduce((s, l) => s + l.tokens, 0);
+      for (const l of linhas) l.parte = base ? (porCusto ? l.custo : l.tokens) / base : 0;
+      linhas.sort((a, b) => (porCusto ? b.custo - a.custo : 0) || b.tokens - a.tokens);
+      saida[plano] = { linhas, total: { ...total, tokens: linhas.reduce((s, l) => s + l.tokens, 0) }, base: porCusto ? 'custo' : 'tokens' };
+    }
+    return saida;
+  }
+
   /** Hoje, somando todas as janelas acompanhadas (o rodapé do painel). */
   hoje(dia = diaDe(new Date())) {
     const t = vazio();
