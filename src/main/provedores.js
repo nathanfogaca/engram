@@ -66,7 +66,9 @@ const ADAPTADORES = {
       });
       const arqMcp = path.join(c.dirJanelas, `${c.id}.mcp.json`);
       fs.writeFileSync(arqMcp, JSON.stringify({ mcpServers: servidores }, null, 1));
-      const argv = [...(c.retomar ? ['--resume', c.id] : ['--session-id', c.id])];
+      // a conversa do Claude tem o id da janela, até a pessoa dar /clear: aí vale a sessão nova (c.sessaoClaude)
+      const sessao = c.sessaoClaude || c.id;
+      const argv = [...(c.retomar ? ['--resume', sessao] : ['--session-id', sessao])];
       if (c.modelo) argv.push('--model', c.modelo);
       argv.push('--settings', c.arquivoGanchos, '--mcp-config', arqMcp, '--append-system-prompt-file', c.arqPrompt);
       if (c.soEngram) argv.push('--strict-mcp-config'); // só os MCPs do Engram (ignora os configurados direto no Claude)

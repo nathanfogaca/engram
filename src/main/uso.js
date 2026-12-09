@@ -66,6 +66,15 @@ class Uso {
     return e;
   }
 
+  /**
+   * A janela passou a gravar outra conversa (/clear no Claude, /new no Codex): o gasto da janela continua somando,
+   * mas a leitura e o contexto recomeçam no arquivo novo.
+   */
+  novaConversa(id, caminho) {
+    const e = this.sessoes.get(id);
+    if (e) Object.assign(e, { caminho, lido: 0, ids: new Map(), contexto: 0, incompleto: false });
+  }
+
   registrar(e, quando, modelo, tokens, novaResposta = true) {
     const r = this.conta(modelo, tokens);
     if (!novaResposta) r.respostas = 0; // a mesma resposta crescendo não conta como outra
@@ -93,6 +102,7 @@ class Uso {
     if (caminho.endsWith('.zst')) {
       if (e.lido > 0) return false; // compactada: não muda mais
       try { texto = zlib.zstdDecompressSync(await fsp.readFile(caminho)).toString('utf8'); } catch { return false; }
+      if (e.caminho !== caminho) return false; // trocou de conversa durante a leitura
       e.lido = 1;
     } else {
       let tam;
@@ -105,6 +115,7 @@ class Uso {
       const buf = Buffer.alloc(n);
       const fh = await fsp.open(caminho, 'r');
       try { await fh.read(buf, 0, n, e.lido); } finally { await fh.close(); }
+      if (e.caminho !== caminho) return false; // trocou de conversa durante a leitura: o lido já é do arquivo novo
       const fim = buf.lastIndexOf(0x0a); // só linhas inteiras; o resto fica para a próxima
       if (fim < 0) {
         if (n === MAX_LEITURA) e.lido += n; // linha única maior que 16 MB: pula para não travar a leitura
