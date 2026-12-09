@@ -121,7 +121,7 @@ export class PainelGeral {
     const escolher = (alvo, titulo) => el("button", { type: "button", class: "btn pequeno", onclick: async () => { const r = await api("/api/escolher-pasta", { json: { titulo } }); if (r.caminho) { alvo.value = r.caminho; alvo.dispatchEvent(new Event("change")); } } }, "Escolher…");
     // na pasta do usuário ou na raiz do disco o Claude Code pergunta a confiança a cada janela nova: avisa e oferece uma subpasta
     const avisoPasta = el("div", { class: "aj-dica", style: { color: "#ffc857", display: "none", gap: "8px", alignItems: "center", marginTop: "6px" } },
-      el("span", { text: "Nesta pasta o Claude Code pergunta se pode confiar a cada janela nova. Usar uma subpasta?" }),
+      el("span", { text: "Nesta pasta o Claude Code pergunta se pode confiar a cada janela nova. Usar a subpasta Engram-agentes?" }),
       el("button", { type: "button", class: "btn pequeno", onclick: async () => {
         try { const r = await api("/api/pasta-trabalho/subpasta", { json: { caminho: pasta.value } }); pasta.value = r.caminho; conferirPasta(); dizerPasta("Subpasta criada: salve para usar", "#4ade9f"); } catch (e) { dizerPasta(e.message, "#ff6b7d"); }
       } }, "Criar subpasta"));

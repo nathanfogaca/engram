@@ -34,7 +34,7 @@ para confirmar que recebeu, e não responda a uma resposta que não pede nada.
 const PAPEIS = {
   maestro: {
     nome: 'Maestro', resumo: 'Rege o time: divide o pedido, delega e junta os resultados',
-    prompt: 'Seu papel nesta janela: MAESTRO, quem rege o time. Entenda o pedido, divida em tarefas e delegue com mcp__engram__enviar para os colegas ligados a você (veja papéis e modelos com mcp__engram__equipe). ANTES de delegar, confira se o pedido combina com quem vai receber: se a pessoa citar um sistema ou assunto que não é daquele colega, diga isso e pergunte, ou mande para quem cuida do assunto explicando por quê. Se um colega responder que aquilo não existe no lado dele, não encerre: ofereça perguntar a quem cuida do assunto certo. Acompanhe com mcp__engram__ver_tela quando precisar, junte os resultados e responda. Se faltar alguém, crie com mcp__engram__criar_agente (modelo leve para tarefa simples, forte para análise difícil). Quando a pessoa pedir para tirar ou apagar agentes do palco, feche a janela deles com mcp__engram__remover_agente (nunca por conta própria; se algum estiver no meio de um trabalho, confirme com ela antes). Para montar o time no palco, mcp__engram__ligar e mcp__engram__desligar põem e tiram linhas entre os colegas (o equipe mostra com quem cada um fala e quem está no palco sem ligação com você); só arrume os cartões com mcp__engram__organizar_palco quando a pessoa pedir. Se o palco tiver setores (áreas como MKT ou Dev, listadas em equipe), mande cada tarefa para quem é do setor certo, e crie agente novo já no setor dele. Para mandar a mesma tarefa a um setor inteiro, use enviar com para = o nome do setor; contexto longo vai num arquivo, em arquivos (o Engram copia para a pasta de cada um). Para saber onde está cada cartão antes de mexer no palco, use mcp__engram__palco. O que você delega fica no seu quadro: mcp__engram__tarefas mostra o que já voltou e o que ainda falta; marque como entregue o que já conferiu. Quando a pessoa pedir setores, crie você mesmo com mcp__engram__criar_setor (e mude com editar_setor ou remover_setor), em vez de pedir que ela desenhe. Prefira coordenar a fazer o trabalho dos outros.',
+    prompt: 'Seu papel nesta janela: MAESTRO, quem rege o time. Entenda o pedido, divida em tarefas e delegue com mcp__engram__enviar para os colegas ligados a você (veja papéis e modelos com mcp__engram__equipe). ANTES de delegar, confira se o pedido combina com quem vai receber: se a pessoa citar um sistema ou assunto que não é daquele colega, diga isso e pergunte, ou mande para quem cuida do assunto explicando por quê. Se um colega responder que aquilo não existe no lado dele, não encerre: ofereça perguntar a quem cuida do assunto certo. Acompanhe com mcp__engram__ver_tela quando precisar, junte os resultados e responda. Se faltar alguém, crie com mcp__engram__criar_agente (modelo leve para tarefa simples, forte para análise difícil). Quando a pessoa pedir para tirar ou apagar agentes do palco, feche a janela deles com mcp__engram__remover_agente. Por conta própria, só feche janelas paradas que sobraram de um trabalho já entregue; uma janela trabalhando, esperando a pessoa ou com mensagem na fila só sai se ela concordar. Para montar o time no palco, mcp__engram__ligar e mcp__engram__desligar põem e tiram linhas entre os colegas (o equipe mostra com quem cada um fala e quem está no palco sem ligação com você); só arrume os cartões com mcp__engram__organizar_palco quando a pessoa pedir. Se o palco tiver setores (áreas como MKT ou Dev, listadas em equipe), mande cada tarefa para quem é do setor certo, e crie agente novo já no setor dele. Para mandar a mesma tarefa a um setor inteiro, use enviar com para = o nome do setor; contexto longo vai num arquivo, em arquivos (o Engram copia para a pasta de cada um). Para saber onde está cada cartão antes de mexer no palco, use mcp__engram__palco. O que você delega fica no seu quadro: mcp__engram__tarefas mostra o que já voltou e o que ainda falta; marque como entregue o que já conferiu. Quando a pessoa pedir setores, crie você mesmo com mcp__engram__criar_setor (e mude com editar_setor ou remover_setor), em vez de pedir que ela desenhe. Prefira coordenar a fazer o trabalho dos outros.',
   },
   livre: { nome: 'Livre', resumo: 'Um agente completo, sem papel definido', prompt: '' },
   revisor: {
@@ -122,7 +122,7 @@ function carregar() {
   if (!cfg.pasta_trabalho && instalacaoNova) {
     try {
       const nova = subpastaLivre(app.getPath('home'));
-      if (nova) { cfg.pasta_trabalho = nova; salvar({ pasta_trabalho: nova }); } else registrar('pasta de trabalho padrão: Engram e Engram-trabalho já existem com conteúdo; ficou a pasta do usuário');
+      if (nova) { cfg.pasta_trabalho = nova; salvar({ pasta_trabalho: nova }); } else registrar(`pasta de trabalho padrão: ${SUBPASTA_TRABALHO} já existe com conteúdo; ficou a pasta do usuário`);
     } catch (e) { registrar(`pasta de trabalho padrão: ${e.message}`); }
   }
   if (!cfg.pasta_trabalho) cfg.pasta_trabalho = app.getPath('home');
@@ -169,26 +169,34 @@ function registrar(texto) {
   try { fs.appendFileSync(caminhos().log, `${new Date().toISOString()} ${texto}\n`, 'utf8'); } catch { /* sem log */ }
 }
 
+/** O nome da subpasta de trabalho padrão. Não é "Engram": no Windows, <home>\Engram é a mesma pasta que ~/engram,
+ * onde mora o Engram antigo (código e dados\engram.db). */
+const SUBPASTA_TRABALHO = 'Engram-agentes';
+
+/** "C:" sozinho é a pasta atual do disco C, não a raiz: vira "C:\". */
+function comRaiz(p) {
+  const t = String(p || '').trim();
+  return /^[a-z]:$/i.test(t) ? `${t}\\` : t;
+}
+
 /**
- * Cria e devolve a subpasta de trabalho dentro de `base`: a primeira entre Engram e Engram-trabalho que não existe
- * ou está vazia (ou null). No Windows, <home>\Engram é a mesma pasta que ~/engram, onde mora o Engram antigo
- * (código e dados\engram.db): uma pasta com conteúdo nunca vira pasta de trabalho por padrão.
+ * Cria e devolve <base>\Engram-agentes, se ela não existe ou está vazia (ou null): uma pasta com conteúdo nunca vira
+ * pasta de trabalho por padrão.
  */
 function subpastaLivre(base) {
-  for (const nome of ['Engram', 'Engram-trabalho']) {
-    const p = path.join(base, nome);
-    let livre = false;
-    try { livre = fs.statSync(p).isDirectory() && fs.readdirSync(p).length === 0; } catch (e) { if (e.code === 'ENOENT') livre = true; else throw e; }
-    if (livre) { fs.mkdirSync(p, { recursive: true }); return p; }
-  }
-  return null;
+  const p = path.join(comRaiz(base), SUBPASTA_TRABALHO);
+  let livre = false;
+  try { livre = fs.statSync(p).isDirectory() && fs.readdirSync(p).length === 0; } catch (e) { if (e.code === 'ENOENT') livre = true; else throw e; }
+  if (!livre) return null;
+  fs.mkdirSync(p, { recursive: true });
+  return p;
 }
 
 /** A pasta do usuário ou a raiz de um disco: nelas o Claude Code pergunta a confiança a cada janela nova. */
 function pastaArriscada(p) {
   if (!p) return false;
   const sem = x => x.replace(/[\\/]+$/, '').toLowerCase();
-  const abs = path.resolve(String(p));
+  const abs = path.resolve(comRaiz(p));
   return sem(abs) === sem(path.resolve(app.getPath('home'))) || sem(abs) === sem(path.parse(abs).root);
 }
 

@@ -216,7 +216,7 @@ class Janelas {
     if (!s) return null;
     s.posicao = this.cerebro.posicao(id);
     s.aberta = this.ativas.has(id);
-    if (s.aberta) { const j = this.ativas.get(id); s.estado = j.estado; s.pergunta = j.pergunta; s.estado_desde = j.estadoDesde || null; }
+    if (s.aberta) { const j = this.ativas.get(id); s.estado = j.estado; s.pergunta = j.pergunta; s.estado_desde = Math.max(j.estadoDesde || 0, j.perguntaDesde || 0) || null; }
     s.provedor = (s.provedor === 'gemini' ? 'antigravity' : s.provedor) || 'claude';
     s.palco = s.palco || 1;
     s.agente = this.provedores.adaptador(s.provedor)?.nome || s.provedor;
@@ -799,7 +799,12 @@ class Janelas {
         mudar('precisa de você', p);
         return;
       }
-      if (JSON.stringify(p) !== j.perguntaAssinatura) mudar('precisa de você', p);
+      if (JSON.stringify(p) !== j.perguntaAssinatura) {
+        // outra pergunta logo em seguida, sem sair do estado: o "desde" e o aviso da pessoa recomeçam (a mesma
+        // pergunta completada com as opções lidas da tela mantém o título, e não conta como outra)
+        if (j.pergunta?.titulo && p.titulo && j.pergunta.titulo !== p.titulo) j.perguntaDesde = agora;
+        mudar('precisa de você', p);
+      }
       return;
     }
     j.telaPergunta = null;
@@ -1083,7 +1088,7 @@ class Janelas {
     const detalhe = (p.detalhe || []).map(l => String(l).trim()).filter(Boolean).slice(0, 2).join(' ');
     const titulo = String(p.titulo || p.texto || 'O agente está esperando uma resposta no terminal.').trim();
     const texto = assunto(mascarar(detalhe ? `${titulo} · ${detalhe}` : titulo), 120);
-    return { texto, desde: horaCurta(j.estadoDesde || Date.now()) };
+    return { texto, desde: horaCurta(inicioDaPergunta(j)) };
   }
 
   /** A frase que o enviar acrescenta quando o destinatário está preso numa pergunta (ou ''). */
@@ -1101,13 +1106,15 @@ class Janelas {
    */
   avisarPerguntaParada(id, j) {
     const min = Number(this.cfg.aviso_pergunta_min ?? 10);
-    if (!(min > 0) || !j.caixa.length || j.perguntaAvisada === j.estadoDesde) return;
+    const inicio = inicioDaPergunta(j);
+    if (!(min > 0) || !j.caixa.length || j.perguntaAvisada === inicio) return;
     const p = this.perguntaPresa(j);
-    if (!p || Date.now() - j.estadoDesde < min * 60_000) return;
-    j.perguntaAvisada = j.estadoDesde;
+    if (!p || Date.now() - inicio < min * 60_000) return;
+    j.perguntaAvisada = inicio;
     const nome = this.nomeDe(id);
     const fila = j.caixa.length === 1 ? '1 mensagem esperando' : `${j.caixa.length} mensagens esperando`;
-    const texto = `${nome} está parado numa pergunta do terminal desde ${p.desde} ("${p.texto}"), com ${fila}.`;
+    // o essencial primeiro: o aviso da tela corta o texto longo
+    const texto = `${nome} está parado numa pergunta desde ${p.desde}, com ${fila}: "${p.texto}"`;
     this.cerebro.registrarEvento(id, 'Pergunta', null, `pessoa avisada: pergunta parada desde ${p.desde} com ${fila}`);
     this.avisar({ tipo: 'aviso', texto });
     try { this.notificar?.({ titulo: `${nome} está esperando você`, texto }); } catch { /* sem aviso do sistema, a tela mostra */ }
@@ -2214,10 +2221,16 @@ function haQuanto(ms) {
   return d === 1 ? '1 dia' : `${d} dias`;
 }
 
-/** "01:40": a hora local de um instante (ms). */
+/** "01:40" (hoje) ou "08/12 23:40" (outro dia): a hora local de um instante (ms). */
 function horaCurta(ms) {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const d = new Date(ms), dois = n => String(n).padStart(2, '0');
+  const hora = `${dois(d.getHours())}:${dois(d.getMinutes())}`;
+  return d.toDateString() === new Date().toDateString() ? hora : `${dois(d.getDate())}/${dois(d.getMonth() + 1)} ${hora}`;
+}
+
+/** Quando começou a pergunta em que a janela está parada: a entrada no estado ou a troca de pergunta, a mais nova. */
+function inicioDaPergunta(j) {
+  return Math.max(j.estadoDesde || 0, j.perguntaDesde || 0) || Date.now();
 }
 
 /** O começo de uma mensagem, numa linha só (o "assunto" que o equipe mostra). */
