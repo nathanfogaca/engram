@@ -123,9 +123,13 @@ export class PainelGeral {
     const avisoPasta = el("div", { class: "aj-dica", style: { color: "#ffc857", display: "none", gap: "8px", alignItems: "center", marginTop: "6px" } },
       el("span", { text: "Nesta pasta o Claude Code pergunta se pode confiar a cada janela nova. Usar uma subpasta?" }),
       el("button", { type: "button", class: "btn pequeno", onclick: async () => {
-        try { const r = await api("/api/pasta-trabalho/subpasta", { json: { caminho: pasta.value } }); pasta.value = r.caminho; conferirPasta(); avisar({ texto: "Subpasta criada: salve para usar", cor: "#4ade9f" }); } catch (e) { avisar({ texto: e.message, cor: "#ff6b7d" }); }
+        try { const r = await api("/api/pasta-trabalho/subpasta", { json: { caminho: pasta.value } }); pasta.value = r.caminho; conferirPasta(); dizerPasta("Subpasta criada: salve para usar", "#4ade9f"); } catch (e) { dizerPasta(e.message, "#ff6b7d"); }
       } }, "Criar subpasta"));
+    // o resultado fica aqui, no próprio painel: os avisos flutuantes ficam atrás do <dialog> modal do Ajustes
+    const msgPasta = el("small", { class: "aj-dica", style: { display: "none", marginTop: "4px" } });
+    const dizerPasta = (texto, cor) => { msgPasta.textContent = texto || ""; msgPasta.style.color = cor || ""; msgPasta.style.display = texto ? "block" : "none"; };
     const conferirPasta = async () => {
+      dizerPasta("");
       try { const r = await api("/api/pasta-trabalho/conferir", { json: { caminho: pasta.value } }); avisoPasta.style.display = r.arriscada ? "flex" : "none"; } catch { /* sem aviso */ }
     };
     pasta.addEventListener("change", conferirPasta);
@@ -193,7 +197,7 @@ export class PainelGeral {
     };
     this.raiz.replaceChildren(
       el("section", { class: "aj-grupo" }, el("h3", { text: "Onde os agentes trabalham" }),
-        el("div", { class: "aj-campo" }, el("span", { text: "Pasta de trabalho" }), el("div", { class: "linha" }, pasta, escolher(pasta, "Pasta de trabalho dos agentes")), avisoPasta,
+        el("div", { class: "aj-campo" }, el("span", { text: "Pasta de trabalho" }), el("div", { class: "linha" }, pasta, escolher(pasta, "Pasta de trabalho dos agentes")), avisoPasta, msgPasta,
           el("small", { class: "aj-dica", text: "É onde cada janela nova abre. Janelas já abertas continuam onde estão." }))),
       el("section", { class: "aj-grupo" }, el("h3", { text: "Cérebro" }),
         titulo("Em uso agora (troca na hora, sem reiniciar; o mesmo seletor fica no topo, ao lado da sincronização)"), seg,
