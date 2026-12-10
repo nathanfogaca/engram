@@ -1044,6 +1044,7 @@ class Janelas {
 
   /** Agentes sem ganchos (Codex, Gemini, OpenCode): o estado sai da tela e do aviso de fim de turno. */
   estadoPelaTela(id, j, a) {
+    if (j.mcpNaTela) return; // o Engram está abrindo e fechando o /mcp (prepararMcp)
     const agora = Date.now();
     const tela = j.tela.texto(30);
     if (tela !== j.telaAnterior) { j.telaAnterior = tela; j.telaMudouEm = agora; }
@@ -2318,7 +2319,8 @@ class Janelas {
       return true;
     }
     j.preparandoMcp = true;
-    const fim = () => { j.preparandoMcp = false; j.mcpPreparado = true; this.tentarEntregar(j); };
+    j.mcpNaTela = true; // o painel do /mcp ("esc Exit", "enter Actions") não é pergunta: o estadoPelaTela espera
+    const fim = () => { j.preparandoMcp = false; j.mcpNaTela = false; j.mcpPreparado = true; this.tentarEntregar(j); };
     const apagar = () => { if (/^\/mcp\b/.test(caixaDeEntrada(j.tela.texto(40)) || '')) j.escrever('\x7f'.repeat(4)); };
     j.escrever('/mcp');
     setTimeout(() => {
