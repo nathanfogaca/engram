@@ -201,15 +201,25 @@ const ADAPTADORES = {
         name: 'engram', description: 'Integração Engram', version: '1.0.0',
       }, null, 2), 'utf8');
 
-      const mcpUrlSessao = `${c.mcpUrl}?sessao=${encodeURIComponent(c.id)}&token=${encodeURIComponent(c.token)}`;
-      const mcpServers = {
-        engram: { url: mcpUrlSessao, headers: { 'X-Engram-Token': c.token, 'X-Engram-Sessao': c.id } },
-      };
-      (c.mcps || []).forEach(s => {
-        mcpServers[s.id] = s.tipo === 'http'
-          ? { url: s.url, ...(Object.keys(s.headers || {}).length ? { headers: s.headers } : {}) }
-          : { command: s.comando, args: s.args || [], ...(Object.keys(s.env || {}).length ? { env: s.env } : {}) };
+      // O mcp_config.json do Antigravity não expande variáveis de ambiente: tudo o que estiver nele fica em
+      // texto puro no disco. Por isso ele não leva segredo nenhum (nem o token do Engram):
+      // - o Engram entra com o token desta janela (só vale para ela, e só enquanto ela está aberta);
+      // - MCP HTTP passa pela ponte do Engram (/mcp-ponte), que põe o endereço e os cabeçalhos na hora;
+      // - MCP stdio abre pelo lançador, que lê a definição (comando, args, env) de uma variável da janela.
+      const auth = { 'X-Engram-Token': c.tokenJanela, 'X-Engram-Sessao': c.id };
+      const mcpServers = { engram: { url: c.mcpUrl, headers: auth } };
+      const env = {};
+      const lancador = path.join(dir, 'lancador-mcp.js');
+      (c.mcps || []).forEach((s, i) => {
+        if (s.tipo === 'http') {
+          mcpServers[s.id] = { url: `${c.mcpUrl}-ponte/${encodeURIComponent(c.id)}/${encodeURIComponent(s.id)}`, headers: auth };
+        } else {
+          const nome = `ENGRAM_MCP_${i}`;
+          env[nome] = JSON.stringify({ comando: s.comando, args: s.args || [], env: s.env || {} });
+          mcpServers[s.id] = { command: c.runtime?.node || 'node', args: [lancador, nome] };
+        }
       });
+      if ((c.mcps || []).some(s => s.tipo !== 'http')) fs.writeFileSync(lancador, fs.readFileSync(path.join(__dirname, 'lancador-mcp.js'))); // ler e gravar: o app empacotado está num .asar
       fs.writeFileSync(path.join(dirPlugin, 'mcp_config.json'), JSON.stringify({ mcpServers }, null, 2), 'utf8');
 
       if (c.runtime?.node && c.runtime?.gancho) {
@@ -234,7 +244,7 @@ const ADAPTADORES = {
       if (c.retomar && c.externo) argv.push('--conversation', c.externo);
       if (c.modelo) argv.push('--model', c.modelo);
       for (const p of [dir, ...c.pastas]) argv.push('--add-dir', p);
-      return { argv, env: { ...(c.chave ? { GEMINI_API_KEY: c.chave } : {}) } };
+      return { argv, env: { ...env, ...(c.chave ? { GEMINI_API_KEY: c.chave } : {}) } };
     },
   },
 
