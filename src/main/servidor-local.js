@@ -3,13 +3,26 @@
 
 const http = require('node:http');
 const crypto = require('node:crypto');
+const { Readable } = require('node:stream');
+
+const igual = (a, b) => {
+  const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || ''));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
+// cabeçalhos do MCP (Streamable HTTP) que passam pela ponte, nos dois sentidos
+const VAI = ['content-type', 'accept', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id'];
+const VEM = ['content-type', 'mcp-session-id', 'mcp-protocol-version', 'cache-control', 'www-authenticate'];
 
 function criarServidorLocal({ cfg, token, janelas, mcp, registrar }) {
-  const tokenBuf = Buffer.from(token);
   const hosts = new Set([`127.0.0.1:${cfg.porta}`, `localhost:${cfg.porta}`]);
-  const autenticado = req => {
-    const dado = Buffer.from(String(req.headers['x-engram-token'] || ''));
-    return dado.length === tokenBuf.length && crypto.timingSafeEqual(dado, tokenBuf);
+  /**
+   * O token do Engram vale para tudo. O token de uma janela (o do Antigravity, que fica no arquivo de MCPs dela)
+   * só vale para a própria sessão, e só enquanto ela está aberta: não serve para /eventos nem para outra janela.
+   */
+  const autenticado = (req, sessao = null) => {
+    const dado = req.headers['x-engram-token'];
+    if (igual(dado, token)) return true;
+    return !!sessao && janelas.ativas.has(sessao) && igual(dado, janelas.tokenDaJanela(sessao));
   };
   const responder = (res, status, corpo) => {
     if (corpo === undefined) { res.writeHead(status); res.end(); return; }
@@ -20,7 +33,18 @@ function criarServidorLocal({ cfg, token, janelas, mcp, registrar }) {
 
   const servidor = http.createServer((req, res) => {
     if (!hosts.has(req.headers.host || '') || req.headers.origin) return responder(res, 403, { erro: 'origem não permitida' });
-    if (!autenticado(req)) return responder(res, 401, { erro: 'sem token' });
+    const ponte = /^\/mcp-ponte\/([^/?#]+)\/([^/?#]+)$/.exec(req.url);
+    if (ponte) {
+      let sessao, id;
+      try { [sessao, id] = [decodeURIComponent(ponte[1]), decodeURIComponent(ponte[2])]; } catch { return responder(res, 404, { erro: 'não existe' }); }
+      if (!autenticado(req, sessao) || String(req.headers['x-engram-sessao'] || '') !== sessao) return responder(res, 401, { erro: 'sem token' });
+      return repassar(req, res, sessao, id).catch(e => {
+        registrar(`ponte MCP ${id}: ${e.message}`);
+        if (!res.headersSent) responder(res, 502, { erro: 'o MCP não respondeu' }); else res.destroy();
+      });
+    }
+    const sessaoPedida = req.url === '/mcp' ? String(req.headers['x-engram-sessao'] || '') : null;
+    if (!autenticado(req, sessaoPedida)) return responder(res, 401, { erro: 'sem token' });
     if (req.method === 'GET' && req.url === '/mcp') { res.writeHead(405, { Allow: 'POST' }); return res.end(); }
     if (req.method !== 'POST' || !['/mcp', '/eventos'].includes(req.url)) return responder(res, 404, { erro: 'não existe' });
     let bruto = '';
@@ -49,6 +73,41 @@ function criarServidorLocal({ cfg, token, janelas, mcp, registrar }) {
       }
     });
   });
+  /**
+   * Ponte do Antigravity para um MCP HTTP: o arquivo da janela só tem este endereço local; o endereço de
+   * verdade e os cabeçalhos com segredo saem do cofre agora, na memória. Só repassa para o MCP configurado.
+   */
+  async function repassar(req, res, sessao, id) {
+    const alvo = await janelas.ponteMcp(sessao, id);
+    if (!alvo) return responder(res, 404, { erro: 'MCP não ligado a esta janela' });
+    let corpo;
+    if (!['GET', 'HEAD', 'DELETE'].includes(req.method)) {
+      const partes = [];
+      let total = 0;
+      for await (const c of req) { total += c.length; if (total > 8_000_000) return responder(res, 413, { erro: 'grande demais' }); partes.push(c); }
+      corpo = Buffer.concat(partes);
+    }
+    const cab = new Headers();
+    for (const k of VAI) if (req.headers[k]) cab.set(k, String(req.headers[k]));
+    for (const [k, v] of Object.entries(alvo.headers)) cab.set(k, String(v));
+    const parar = new AbortController();
+    res.on('close', () => parar.abort());
+    let url = alvo.url, r;
+    for (let i = 0; ; i++) {
+      r = await fetch(url, { method: req.method, headers: cab, body: corpo, redirect: 'manual', signal: parar.signal });
+      const para = r.status >= 300 && r.status < 400 && r.headers.get('location');
+      if (!para || i >= 3) break;
+      const prox = new URL(para, url);
+      if (prox.origin !== new URL(alvo.url).origin) break; // os cabeçalhos com segredo não vão para outro servidor
+      url = prox.href;
+    }
+    const volta = {};
+    for (const k of VEM) { const v = r.headers.get(k); if (v) volta[k] = v; }
+    res.writeHead(r.status, volta);
+    if (!r.body) return res.end();
+    Readable.fromWeb(r.body).on('error', () => res.destroy()).pipe(res);
+  }
+
   return new Promise((resolve, reject) => {
     servidor.once('error', reject);
     servidor.listen(cfg.porta, '127.0.0.1', () => resolve(servidor));
