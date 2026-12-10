@@ -4,7 +4,9 @@
 // NUNCA entra numa cena: conversa, id de sessão, pasta, arquivo, token, chave, MCP ou qualquer coisa do cofre.
 //
 // Cada agente pode levar um prompt inicial (opcional): a primeira mensagem que ele recebe ao nascer, em nome da pessoa.
-// As "cenas prontas" (templates de fábrica: Site, Dados, App, Conteúdo) vêm com o Engram, não podem ser removidas e
+// As "cenas prontas" (templates de fábrica: Site, Dados e relatórios, App, Conteúdo, Loja, Landing de vendas e
+// Atendimento) vêm com o Engram. São só estrutura: nenhuma liga a serviço de fora (loja, WhatsApp, e-mail) nem leva
+// segredo. Elas não podem ser removidas e
 // abrem arrumadas como na 166 (cartões em fileira dentro do setor, sem um cobrir o outro).
 //
 // Recriar: num palco que já tem gente, a cena abre num lugar livre ao lado do que está lá (ninguém é fechado). Num
@@ -31,7 +33,11 @@ const MAX_PROMPT = 4000;
 const CARTAO = { w: 700, h: 470 }, FOLGA = 60, VAO = 60;
 const ESPERA = 'Por enquanto, responda só "pronto" e espere a primeira tarefa.';
 
-/** Monta uma cena pronta: o maestro à esquerda e o time numa fileira dentro de um setor. */
+/**
+ * Monta uma cena pronta: o maestro à esquerda e o time numa fileira dentro de um setor. Ligação com revisor (o 3º item)
+ * só em quem apenas ENTREGA: tudo o que um agente com revisor manda vai ao revisor (janelas.entregarA), então quem
+ * distribui trabalho ou passa adiante a um colega não pode ter revisor automático.
+ */
 function pronta({ id, nome, setor, cor, instrucao, maestro, time, ligacoes }) {
   const cartoes = [{ ref: 'm', nome: 'maestro', papel: 'maestro', provedor: 'claude', modelo: '', x: 0, y: FOLGA, ...CARTAO, prompt: maestro }];
   const sx = CARTAO.w + 200;
@@ -53,18 +59,18 @@ const PRONTAS = [
     ligacoes: [['m', 'dev'], ['dev', 'rev', 'rev'], ['rev', 'm'], ['rev', 'tst'], ['tst', 'm'], ['tst', 'dev']],
   }),
   pronta({
-    id: 'pronta-dados', nome: 'Planilha e dados', setor: 'Dados', cor: '#4ade9f',
-    instrucao: 'Time de planilha e dados. O analista monta a planilha, a consulta ou a análise; as entregas dele passam pelo revisor, que confere as contas, as fórmulas e as fontes antes de irem ao maestro.',
-    maestro: `Você coordena um time de dados: analista e revisor, no setor Dados. Quando a pessoa pedir algo, passe ao analista. ${ESPERA}`,
+    id: 'pronta-dados', nome: 'Dados e relatórios', setor: 'Dados', cor: '#4ade9f',
+    instrucao: 'Time de planilhas, relatórios e análise de dados. O analista monta a planilha, a consulta, a análise ou o relatório; as entregas dele passam pelo revisor, que confere as contas, as fórmulas, as fontes e se as conclusões batem com os números antes de irem ao maestro.',
+    maestro: `Você coordena um time de dados: analista e revisor, no setor Dados. Planilhas, relatórios e análises: quando a pessoa pedir algo, passe ao analista. ${ESPERA}`,
     time: [
-      { ref: 'ana', nome: 'analista', papel: 'livre', prompt: `Você é o analista: monta planilhas, consultas e análises, e diz de onde vem cada número. ${ESPERA}` },
-      { ref: 'rev', nome: 'revisor', papel: 'revisor', prompt: `Você é o revisor do time de dados: confere contas, fórmulas e fontes das entregas do analista. ${ESPERA}` },
+      { ref: 'ana', nome: 'analista', papel: 'livre', prompt: `Você é o analista: monta planilhas, consultas, análises e relatórios, e diz de onde vem cada número. ${ESPERA}` },
+      { ref: 'rev', nome: 'revisor', papel: 'revisor', prompt: `Você é o revisor do time de dados: confere contas, fórmulas, fontes e conclusões das entregas do analista. ${ESPERA}` },
     ],
     ligacoes: [['m', 'ana'], ['ana', 'rev', 'rev'], ['rev', 'm']],
   }),
   pronta({
     id: 'pronta-app', nome: 'App', setor: 'App', cor: '#8b7bff',
-    instrucao: 'Time de app. O dev-1 lidera, divide o trabalho com o dev-2 e é quem fala com o maestro. As entregas dos dois passam pelo revisor-dev, que aprova ou devolve; o aprovado vai ao testador, que testa e devolve ao dev-1. Cada tarefa numa branch própria; nada de push, merge ou release sem a pessoa. Nada de segredo em código nem no chat.',
+    instrucao: 'Time de app. O dev-1 lidera, divide o trabalho com o dev-2 e é quem fala com o maestro. As entregas do dev-2 passam pelo revisor-dev (o Engram leva), e o dev-1 manda as dele ao revisor-dev antes de seguir; o revisor aprova ou devolve; o aprovado vai ao testador, que testa e devolve ao dev-1. Cada tarefa numa branch própria; nada de push, merge ou release sem a pessoa. Nada de segredo em código nem no chat.',
     maestro: `Você coordena um time de app: dev-1 (líder), dev-2, revisor-dev e testador, no setor App. Passe o trabalho ao dev-1. ${ESPERA}`,
     time: [
       { ref: 'd1', nome: 'dev-1', papel: 'livre', prompt: `Você é o dev-1, líder do time de app: divide o trabalho com o dev-2 e devolve ao maestro. ${ESPERA}` },
@@ -72,7 +78,7 @@ const PRONTAS = [
       { ref: 'rev', nome: 'revisor-dev', papel: 'revisor', prompt: `Você é o revisor-dev: revisa as entregas do dev-1 e do dev-2. Aprovado vai ao testador; com problema, volta a quem fez. ${ESPERA}` },
       { ref: 'tst', nome: 'testador', papel: 'revisor', prompt: `Você é o testador do time de app: testa o que o revisor-dev aprovou e devolve ao dev-1, com os passos e as provas. ${ESPERA}` },
     ],
-    ligacoes: [['m', 'd1'], ['d1', 'd2'], ['d1', 'rev', 'rev'], ['d2', 'rev', 'rev'], ['rev', 'tst'], ['tst', 'd1']],
+    ligacoes: [['m', 'd1'], ['d1', 'd2'], ['d1', 'rev'], ['d2', 'rev', 'rev'], ['rev', 'tst'], ['tst', 'd1']],
   }),
   pronta({
     id: 'pronta-conteudo', nome: 'Conteúdo', setor: 'Conteúdo', cor: '#e879f9',
@@ -85,6 +91,41 @@ const PRONTAS = [
       { ref: 'rev', nome: 'revisor', papel: 'revisor', prompt: `Você é o revisor do time de conteúdo: confere texto, imagem e coerência antes de voltar ao estrategista. ${ESPERA}` },
     ],
     ligacoes: [['m', 'est'], ['est', 'red'], ['est', 'des'], ['red', 'rev', 'rev'], ['des', 'rev', 'rev'], ['rev', 'est']],
+  }),
+  pronta({
+    id: 'pronta-loja', nome: 'Loja virtual', setor: 'Loja', cor: '#ffc857',
+    instrucao: 'Time de loja virtual. O maestro divide o pedido: o dev monta a loja (páginas, carrinho, catálogo); o designer faz o visual e as imagens; o redator escreve as descrições dos produtos e os textos da loja; o maestro leva a cada um o que os outros fizeram. As entregas dos três passam pelo revisor, que confere funcionamento, texto e visual antes de irem ao maestro. Nada de segredo em código nem no chat: pagamento, frete e contas de serviços de fora quem liga é a pessoa.',
+    maestro: `Você coordena um time de loja virtual: dev, designer, redator e revisor, no setor Loja. Divida o pedido da pessoa entre os três e junte o resultado. ${ESPERA}`,
+    time: [
+      { ref: 'dev', nome: 'dev', papel: 'livre', prompt: `Você é o dev da loja: monta as páginas, o catálogo e o carrinho. Não liga a loja a pagamento ou serviço de fora sem a pessoa. ${ESPERA}` },
+      { ref: 'des', nome: 'designer', papel: 'livre', prompt: `Você é o designer da loja: cuida do visual, da marca e das imagens dos produtos. ${ESPERA}` },
+      { ref: 'red', nome: 'redator', papel: 'redator', prompt: `Você é o redator da loja: escreve as descrições dos produtos e os textos das páginas. ${ESPERA}` },
+      { ref: 'rev', nome: 'revisor', papel: 'revisor', prompt: `Você é o revisor da loja: confere o que o dev, o designer e o redator entregam antes de ir ao maestro. ${ESPERA}` },
+    ],
+    ligacoes: [['m', 'dev'], ['m', 'des'], ['m', 'red'], ['dev', 'rev', 'rev'], ['des', 'rev', 'rev'], ['red', 'rev', 'rev'], ['rev', 'm']],
+  }),
+  pronta({
+    id: 'pronta-landing', nome: 'Landing de vendas', setor: 'Landing', cor: '#ff9d6b',
+    instrucao: 'Time de landing page de vendas. Nesta ordem, com o maestro levando o resultado de um ao outro: o redator escreve a oferta (título, benefícios, provas, chamada para a ação); o designer faz o visual; o dev monta a página. As entregas passam pelo revisor, que confere a clareza da oferta, o visual e se a página funciona no celular antes de irem ao maestro. Nada de promessa que o produto não cumpre.',
+    maestro: `Você coordena um time de landing page de vendas: redator, designer, dev e revisor, no setor Landing. Comece pelo redator (a oferta) e leve o texto aprovado ao designer e ao dev. ${ESPERA}`,
+    time: [
+      { ref: 'red', nome: 'redator', papel: 'redator', prompt: `Você é o redator da landing: escreve a oferta, os benefícios e a chamada para a ação, sem prometer o que o produto não cumpre. ${ESPERA}` },
+      { ref: 'des', nome: 'designer', papel: 'livre', prompt: `Você é o designer da landing: faz o visual da página a partir do texto que o maestro trouxer. ${ESPERA}` },
+      { ref: 'dev', nome: 'dev', papel: 'livre', prompt: `Você é o dev da landing: monta a página (rápida e boa no celular) com o texto e o visual do time. ${ESPERA}` },
+      { ref: 'rev', nome: 'revisor', papel: 'revisor', prompt: `Você é o revisor da landing: confere a oferta, o visual e a página antes de ir ao maestro. ${ESPERA}` },
+    ],
+    ligacoes: [['m', 'red'], ['m', 'des'], ['m', 'dev'], ['red', 'rev', 'rev'], ['des', 'rev', 'rev'], ['dev', 'rev', 'rev'], ['rev', 'm']],
+  }),
+  pronta({
+    id: 'pronta-atendimento', nome: 'Atendimento', setor: 'Atendimento', cor: '#38d6f5',
+    instrucao: 'Time de atendimento ao cliente. Ele escreve: respostas para a pessoa mandar e a base de conhecimento (perguntas frequentes, políticas, passo a passo). Não se conecta a WhatsApp, e-mail, chat nem a nenhum serviço de fora, e não fala com cliente: quem envia é a pessoa. O atendente escreve as respostas, e elas passam pelo revisor, que confere o tom, a correção e se a resposta bate com a base. O curador mantém a base, passa ao atendente o que ele precisa e mostra ao revisor e ao maestro o que mudou.',
+    maestro: `Você coordena um time de atendimento ao cliente: atendente, curador da base e revisor, no setor Atendimento. O time só escreve respostas e a base de conhecimento; não fala com cliente nem se conecta a nada de fora. ${ESPERA}`,
+    time: [
+      { ref: 'ate', nome: 'atendente', papel: 'redator', prompt: `Você é o atendente: escreve respostas a clientes para a pessoa enviar, com base na base de conhecimento. Você não envia nada nem se conecta a WhatsApp, e-mail ou chat. ${ESPERA}` },
+      { ref: 'cur', nome: 'curador', papel: 'livre', prompt: `Você é o curador da base de conhecimento do atendimento: mantém as perguntas frequentes, as políticas e os passo a passo, e avisa o que falta. ${ESPERA}` },
+      { ref: 'rev', nome: 'revisor', papel: 'revisor', prompt: `Você é o revisor do atendimento: confere tom, correção e se cada resposta bate com a base antes de ir ao maestro. ${ESPERA}` },
+    ],
+    ligacoes: [['m', 'ate'], ['m', 'cur'], ['cur', 'ate'], ['ate', 'rev', 'rev'], ['cur', 'rev'], ['rev', 'm']],
   }),
 ];
 

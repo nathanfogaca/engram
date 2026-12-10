@@ -159,7 +159,7 @@ export class Palcos {
     this.chave = chave;
     // no fim da lista: um palco novo a partir de um template (as cenas; quem abre o diálogo é a tela de Cenas)
     const novo = el("button", { class: "palco-template", role: "menuitem", title: "Abre um time inteiro (agentes, ligações, setores e prompts) num palco vazio" },
-      el("span", { class: "palco-num", text: "+" }), el("span", { class: "palco-nome" }, el("b", { text: "Novo palco a partir de template" }), el("small", { text: "Site, Dados, App, Conteúdo ou uma cena sua" })));
+      el("span", { class: "palco-num", text: "+" }), el("span", { class: "palco-nome" }, el("b", { text: "Novo palco a partir de template" }), el("small", { text: "Site, App, Loja, Atendimento… ou uma cena sua" })));
     novo.onclick = e => { e.stopPropagation(); this.expandir(false); this.aoTemplate?.(); };
     this.caixa.replaceChildren(...this.lista.map(p => this.linha(p)), novo);
   }
