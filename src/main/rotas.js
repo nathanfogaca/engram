@@ -419,6 +419,9 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
       explicacao: 'Tokens lidos das conversas que o Claude Code e o Codex gravam no disco. O custo é o preço de tabela da API (quem usa a conta/assinatura não paga por token): é só uma referência de tamanho. Antigravity e OpenCode ainda não gravam a conversa num arquivo que o Engram lê, então ficam sem medidor.',
     };
   });
+  // uso do PLANO de cada CLI (o widget do canto superior esquerdo); atualizar = ao expandir, relê o que estiver velho
+  rota('GET', '/api/uso-plano', () => (janelas.usoPlano ? janelas.usoPlano.resumo() : { clis: [] }));
+  rota('POST', '/api/uso-plano/atualizar', () => { janelas.usoPlano?.atualizar(); return { ok: true }; });
   // a tabela "por janela": soma as sessões de cada janela, Claude e Codex separados
   rota('GET', '/api/uso/janelas', (_, __, q) => {
     const periodo = q?.get('periodo') === '30d' ? '30d' : 'hoje';

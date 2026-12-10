@@ -9,6 +9,7 @@ import { Palcos } from "./palcos.js";
 import { FonteCerebro } from "./fonte.js";
 import { Quadro } from "./quadro.js";
 import { Cenas } from "./cenas.js";
+import { WidgetPlano } from "./uso-plano.js";
 import { Cerebro } from "./cerebro.js";
 import { Gaveta } from "./gaveta.js";
 import { Leitor } from "./conversa.js";
@@ -25,7 +26,7 @@ import { mostrarPedido, fecharPedido, conferirPedido } from "./pedido-ajustes.js
 import { mostrarSegredo, fecharSegredo, conferirSegredo } from "./pedido-segredo.js";
 
 let esperando;
-let palco, palcos, quadro, cenas, fonteCerebro, cerebro, gaveta, leitor, contas, ajustes, codigo, fluxos, previa;
+let palco, palcos, quadro, cenas, widgetPlano, fonteCerebro, cerebro, gaveta, leitor, contas, ajustes, codigo, fluxos, previa;
 let idsNotas = new Set();
 let contagemTipos = {};
 
@@ -361,6 +362,7 @@ function tratar(m, repetido = false) {
   if (m.tipo === "tarefa") { quadro?.aoVivo(m); return; }
   if (m.tipo === "cena") { cenas?.aoVivo(m); return; }
   if (m.tipo === "uso") { cenas?.uso.aoVivo(m); return; }
+  if (m.tipo === "uso-plano") { widgetPlano?.aoVivo(m); return; }
   if (m.tipo === "limite") { palco.limite(m.sessao_id, m.limite); return; }
   if (m.tipo === "celular") { ajustes?.celular.aoVivo(m); return; } // modo dispatch: pareou, conectou, saiu
   if (palcos && !palcos.vale(m)) {
@@ -566,6 +568,7 @@ async function iniciar() {
   quadro = new Quadro({ palco, palcos, aoAbrirNota: abrirNota });
   esperando = new Esperando({ aoAbrir: id => { focarAgente(id); setTimeout(() => abrirLeitor(id), 400); } });
   cenas = new Cenas({ palco, palcos });
+  widgetPlano = new WidgetPlano();
   palcos.aoTemplate = () => { palco.automacoes?.fecharMenu?.(); cenas.dialogoNovoPalco(); }; // fecha o menu Ferramentas atrás do diálogo
   quadro.aoAbrir = () => cenas.fechar(true); // uma folha de baixo por vez
   cenas.aoAbrir = () => quadro.abrir(false, true);
