@@ -96,7 +96,7 @@ function trabalhandoNaTela(tela, linhas = 24) {
 
 /**
  * O que está escrito na caixa de entrada do Claude Code: o texto entre as duas réguas (───) do fim da tela,
- * depois do ❯. '' com a caixa vazia (ou só com a sugestão 'Try "..."'); null quando a caixa não está à vista
+ * depois do ❯ (ou >). '' com a caixa vazia (ou só com a dica dela); null quando a caixa não está à vista
  * (um diálogo no lugar dela).
  */
 function caixaDeEntrada(tela) {
@@ -108,7 +108,8 @@ function caixaDeEntrada(tela) {
   const dentro = ls.slice(a + 1, b);
   if (!dentro.length || !/^\s*[❯>]/.test(dentro[0])) return null;
   const texto = dentro.map((l, i) => (i ? l : l.replace(/^\s*[❯>]\s?/, '')).trimEnd()).join('\n').trim();
-  return /^Try "[^"\n]*"$/.test(texto) ? '' : texto;
+  // dicas da caixa vazia: 'Try "..."' (Claude) e '<Modo> mode: ... (shift+tab to cycle)' (Antigravity)
+  return /^Try "[^"\n]*"$/.test(texto) || /^[\w -]+ mode: [^\n]*\(shift\+tab to cycle\)$/.test(texto) ? '' : texto;
 }
 
 module.exports = { lerPergunta, TECLAS, RODAPE, TRABALHANDO, trabalhandoNaTela, caixaDeEntrada };

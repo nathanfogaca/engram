@@ -2284,7 +2284,9 @@ class Janelas {
   }
 
   tentarEntregar(j, espera = 0) {
-    if (!j.viva || j.entregando || !j.caixa.length || !LIVRE.has(j.estado)) return;
+    if (!j.viva || j.entregando || !LIVRE.has(j.estado)) return;
+    if (this.prepararMcp(j)) return; // Antigravity: o /mcp vem antes da primeira mensagem
+    if (!j.caixa.length) return;
     // pausada por limite de gasto: só a mensagem que a PESSOA digitou passa (é ela quem decide); o resto espera na fila
     if (this.limiteDe?.get(j.id)?.nivel === 'pausada') {
       const i = j.caixa.findIndex(m => m[1] === PESSOA && !String(m[2]).startsWith('[Engram · aviso do próprio Engram'));
@@ -2295,6 +2297,43 @@ class Janelas {
     // a tela do CLI ainda está montando logo depois de abrir (ou de confiar na pasta): colar antes disso perde a mensagem
     const montando = Math.max(0, (j.prontaEm || 0) + MONTAR_TELA - Date.now());
     setTimeout(() => this.colar(j), Math.max(espera, montando));
+  }
+
+  /**
+   * Antigravity: na primeira vez que a janela fica livre, abre e fecha o /mcp para os MCPs do plugin do Engram ligarem
+   * (veja abrirMcpAoIniciar em provedores.js). true = a preparação está em curso (a entrega espera). Com texto da
+   * pessoa na caixa (ou um diálogo no lugar dela), espera; depois de 1 min desiste e segue. Se o agy não mostrar a
+   * sugestão do /mcp (o comando sumiu ou mudou), apaga o que digitou e segue sem ele.
+   */
+  prepararMcp(j) {
+    if (j.mcpPreparado || !(this.provedores.adaptador(j.provedor) || {}).abrirMcpAoIniciar) return false;
+    if (j.preparandoMcp) return true;
+    const montando = (j.prontaEm || 0) + MONTAR_TELA - Date.now();
+    const caixa = caixaDeEntrada(j.tela.texto(40));
+    if (montando > 0 || caixa !== '') {
+      j.mcpEsperas = (j.mcpEsperas || 0) + 1;
+      if (j.mcpEsperas > 30) { j.mcpPreparado = true; require('./config').registrar(`Antigravity: a caixa não ficou livre em 1 min; segui sem abrir o /mcp`); return false; }
+      j.preparandoMcp = true;
+      setTimeout(() => { j.preparandoMcp = false; this.tentarEntregar(j); }, Math.max(montando, 2000));
+      return true;
+    }
+    j.preparandoMcp = true;
+    const fim = () => { j.preparandoMcp = false; j.mcpPreparado = true; this.tentarEntregar(j); };
+    const apagar = () => { if (/^\/mcp\b/.test(caixaDeEntrada(j.tela.texto(40)) || '')) j.escrever('\x7f'.repeat(4)); };
+    j.escrever('/mcp');
+    setTimeout(() => {
+      if (!j.viva) return fim();
+      if (!/\/mcp {2,}\S/.test(j.tela.texto(14))) { apagar(); return setTimeout(fim, 500); }
+      j.escrever('\r');
+      setTimeout(() => {
+        j.escrever('\x1b'); // fecha o painel; os MCPs seguem ligando
+        setTimeout(() => {
+          if (j.viva && caixaDeEntrada(j.tela.texto(40)) === null) j.escrever('\x1b'); // o painel ainda aberto
+          setTimeout(() => { if (j.viva) apagar(); fim(); }, 800);
+        }, 1200);
+      }, 4000);
+    }, 800);
+    return true;
   }
 
   /**

@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile, execFileSync } = require('node:child_process');
 const { CatalogoModelos } = require('./modelos');
+const { nomesDasFerramentas } = require('./mcp-time');
 
 // A lista "allow" que a pessoa gravou no settings.json do Antigravity (só leitura; vazia se não houver ou não der para ler)
 function allowDoAgy() {
@@ -163,6 +164,9 @@ const ADAPTADORES = {
     chave: { env: 'GEMINI_API_KEY', rotulo: 'Chave de API do Gemini', exemplo: 'AIza…', site: 'https://aistudio.google.com/apikey' },
     ganchos: false,
     experimental: false,
+    // o agy (1.5.28) tenta ligar os MCPs de plugin (o do Engram) antes de terminar o login, falha ("Not reloading plugin
+    // MCP servers: cannot get the signed-in user") e só tenta de novo quando alguém abre o /mcp: o Engram abre e fecha
+    abrirMcpAoIniciar: true,
     ocupado: /esc to cancel|Thinking\.\.\.|\(thinking\)|Generating/i,
     pergunta: /Allow execution|Apply this change\?|Waiting for user confirmation|Do you want to proceed|Blocked/i,
     modelos: () => [
@@ -216,7 +220,11 @@ const ADAPTADORES = {
       // - MCP HTTP passa pela ponte do Engram (/mcp-ponte), que põe o endereço e os cabeçalhos na hora;
       // - MCP stdio abre pelo lançador, que lê a definição (comando, args, env) de uma variável da janela.
       const auth = { 'X-Engram-Token': c.tokenJanela, 'X-Engram-Sessao': c.id };
-      const mcpServers = { engram: { url: c.mcpUrl, headers: auth } };
+      // tools.<nome>.eager: cada ferramenta do Engram entra no agente como função desde o início. Sem isso o agy as
+      // carrega de forma preguiçosa e o agente diz que não tem as ferramentas do Engram até alguém abrir o /mcp
+      // (medido no agy 1.5.28; o formato é por nome de ferramenta: "*" e forceAllToolsEager não valem aqui).
+      const eager = Object.fromEntries(nomesDasFerramentas().map(n => [n, { eager: true }]));
+      const mcpServers = { engram: { url: c.mcpUrl, headers: auth, tools: eager } };
       const env = {};
       const lancador = path.join(dir, 'lancador-mcp.js');
       (c.mcps || []).forEach((s, i) => {
