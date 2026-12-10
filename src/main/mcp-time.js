@@ -202,6 +202,9 @@ async function tratar(janelas, sessao, m) {
 }
 
 // Os nomes das ferramentas (só as descrições dependem da pessoa e do palco). O Antigravity usa para carregá-las de saída.
-const nomesDasFerramentas = () => ferramentas({ cfg: { papeis: {} }, provedores: { resumo: () => [] } }).map(f => f.name);
+// Sem os nomes (um erro aqui), a janela abre do mesmo jeito: só sem o eager.
+function nomesDasFerramentas() {
+  try { return ferramentas({ cfg: { papeis: {} }, provedores: { resumo: () => [] } }).map(f => f.name); } catch { return []; }
+}
 
 module.exports = { tratar, ferramentas, fluxoDoPedido, nomesDasFerramentas };
