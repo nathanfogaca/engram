@@ -240,7 +240,7 @@ export class PainelGeral {
         el("div", { class: "aj-campos" },
           campoLimite("Por janela", limJanVal, limJanUni, "Em 80% avisa você e, de carona, o maestro; em 100% a janela fica pausada: as mensagens novas esperam na fila (o que você digitar passa) até você clicar Continuar ou subir o limite. Nunca interrompe um turno em curso. Vazio ou 0 desliga."),
           campoLimite("Do palco inteiro", limPalVal, limPalUni, "A soma de todas as janelas do palco, no dia do calendário local. Uma janela renovada (-antigo) soma junto.")),
-        el("small", { class: "aj-dica", text: "O valor em US$ é uma estimativa feita dos registros locais; no plano por assinatura (Claude, Codex) é só o equivalente em preço de API, não o que sai do seu bolso. O Codex não tem preço aqui: para ele o limite só vale em tokens." })),
+        el("small", { class: "aj-dica", text: "O valor em US$ é uma estimativa feita dos registros locais; no plano por assinatura (Claude, Codex) é só o equivalente em preço de API, não o que sai do seu bolso. O Codex não tem preço aqui: para ele o limite só vale em tokens. O gasto do dia soma o que o Engram mediu desde que abriu (janelas fechadas antes de reiniciar não contam) e renomear uma janela zera o limite dela." })),
       el("section", { class: "aj-grupo" }, el("h3", { text: "Palco" }),
         el("label", { class: "aj-opcao" }, (() => { const i = el("input", { type: "checkbox", checked: pensamento, onchange: e => { pensamento = e.target.checked; } }); return el("span", { class: "chave" }, i, el("span")); })(),
           el("span", {}, "Mostrar o código sendo escrito em cima do cartão ", el("small", { text: "(a bolha some sozinha; clicar nela abre o Visualizar trabalho)" }))),

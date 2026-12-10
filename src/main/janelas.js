@@ -1183,7 +1183,7 @@ class Janelas {
     const novo = new Map();
     for (const [id, j] of this.ativas) {
       const nome = this.cerebro.sessao(id)?.nome || 'uma janela', palco = this.cerebro.palcoDe(id);
-      let pior = null;
+      let pior = null, pausadas = null;
       for (const [esc, lim] of [['janela', L.janela], ['palco', L.palco]]) {
         if (!lim || !gasto) continue;
         const chave = esc === 'janela' ? `janela:${base(nome)}` : `palco:${palco}`;
@@ -1192,13 +1192,14 @@ class Janelas {
         const pct = v / lim.valor;
         let nivel = pct >= 1 ? 'pausada' : pct >= 0.8 ? 'perto' : null;
         // o limite subiu (ou o gasto caiu): se chegar de novo à faixa, avisa de novo
-        if (pct < 1) g.avisados.delete(`${dia}|${chave}|100`);
+        if (pct < 1) { g.avisados.delete(`${dia}|${chave}|100`); g.liberados.delete(`${dia}|${chave}`); } // o Continuar valia para o limite antigo
         if (pct < 0.8) g.avisados.delete(`${dia}|${chave}|80`);
         if (!nivel) continue;
         if (nivel === 'pausada' && g.liberados.has(`${dia}|${chave}`)) nivel = 'perto';
         const onde = esc === 'janela' ? `${nome} hoje` : `o palco hoje`;
         const texto = `${nivel === 'pausada' ? 'Pausada por limite' : `Perto do limite (${Math.round(pct * 100)}%)`}: ${onde} ${fmt(v, lim.unidade)} de ${fmt(lim.valor, lim.unidade)} (estimativa)`;
-        const item = { nivel, texto, escopo: esc, chave, pct };
+        const item = { nivel, texto, escopo: esc, chave, pct, chaves: [chave] };
+        if (nivel === 'pausada') (pausadas ||= []).push(chave);
         if (!pior || (nivel === 'pausada' && pior.nivel !== 'pausada') || (nivel === pior.nivel && pct > pior.pct)) pior = item;
         // os avisos: uma vez por dia e por limite, só quando cruza (80% e, separado, 100%)
         const marca = n => `${dia}|${chave}|${n}`;
@@ -1212,7 +1213,7 @@ class Janelas {
           this.avisoDeLimite(esc, id, nome, palco, chave, `${esc === 'janela' ? nome : 'O palco'} está a ${Math.round(pct * 100)}% do limite de gasto de hoje (${fmt(v, lim.unidade)} de ${fmt(lim.valor, lim.unidade)}, estimativa). Em 100% as mensagens novas ficam na fila.`, false);
         }
       }
-      if (pior) novo.set(id, pior);
+      if (pior) { pior.chaves = pausadas || [pior.chave]; novo.set(id, pior); }
     }
     // quem mudou de faixa: avisa a tela; quem saiu da pausa volta a receber a fila
     for (const [id, j] of this.ativas) {
@@ -1234,11 +1235,19 @@ class Janelas {
     }
   }
 
+  /** Para o `enviar`: a janela está pausada por limite, então a mensagem NÃO foi entregue (fica na fila até a pessoa liberar). */
+  frasePausada(id, nome, n) {
+    if (this.limiteDe?.get(id)?.nivel !== 'pausada') return '';
+    return `${nome} está pausada pelo limite de gasto de hoje: a mensagem nº ${n} fica na fila até a pessoa clicar Continuar ou subir o limite. Não mande de novo.`;
+  }
+
   /** "Continuar": a janela pausada (ou o palco dela) volta a receber a fila e não pausa de novo até amanhã. */
   continuarPausada(id) {
     const l = this.limiteDe?.get(id);
     if (!l || l.nivel !== 'pausada') return false;
-    this.gastoDeLimite.liberados.add(`${this.gastoDeLimite.dia}|${l.chave}`);
+    // todas as chaves que pausam esta janela (a da janela e a do palco): um clique só
+    const { dia } = this.gastoDeLimite;
+    for (const c of l.chaves || [l.chave]) this.gastoDeLimite.liberados.add(`${dia}|${c}`);
     this.conferirLimites();
     return true;
   }
@@ -1693,6 +1702,8 @@ class Janelas {
       const posicao = this.enfileirar(j, de, final, meta => this.paraRevisao(de, revisor, final, alvo === revisor ? null : alvo, meta), infoR);
       const nomeR = this.cerebro.sessao(revisor).nome;
       const desvio = alvo === revisor ? '' : ` Suas entregas passam por ${nomeR}: ele revisa antes de chegar a ${this.cerebro.sessao(alvo).nome}.`;
+      const pausaR = this.frasePausada(revisor, nomeR, infoR.n);
+      if (pausaR) return { ok: true, texto: `${pausaR}${desvio}`, nome: nomeR, posicao, pausada: true, n: infoR.n };
       const presaR = this.fraseDePresa(j, nomeR);
       return { ok: true, texto: `Mensagem nº ${infoR.n} entregue a ${nomeR}${posicao && !presaR ? ` (entra quando ele terminar o turno, ${posicao} na frente)` : ''}.${presaR}${desvio}`, nome: nomeR, posicao, presa: !!presaR, n: infoR.n };
     }
@@ -1720,6 +1731,8 @@ class Janelas {
     const copiados = anexos.length ? ` ${anexos.length === 1 ? 'O arquivo foi copiado' : `Os ${anexos.length} arquivos foram copiados`} para a pasta recebidos/ dele.` : '';
     const volta = semTarefa || ' A resposta chega aqui como uma mensagem do Engram.';
     const qual = `Mensagem nº ${info.n}`;
+    const pausa = this.frasePausada(alvo, nome, info.n);
+    if (pausa) return { ok: true, texto: `${pausa}${copiados}${volta}`, nome, posicao, pausada: true, n: info.n };
     if (posicao === 0) return { ok: true, texto: `${qual} entregue a ${nome}.${copiados}${volta}`, nome, posicao, n: info.n };
     const presa = this.fraseDePresa(j, nome);
     if (presa) return { ok: true, texto: `${qual}: ${presa.trim()}${copiados}${volta}`, nome, posicao, presa: true, n: info.n };
