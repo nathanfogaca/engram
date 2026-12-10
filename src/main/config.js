@@ -52,22 +52,23 @@ const PAPEIS = {
   },
 };
 
-// Temas: cor de fundo da janela e dos botões de minimizar/fechar do Windows (o resto é CSS)
+// Temas: cor de fundo da janela e dos botões de minimizar/fechar do Windows (o resto é CSS).
+// O nome é o que aparece na tela (em inglês, igual ao site); o id é o que fica salvo e no data-tema: não muda.
 const TEMAS = {
   aurora: { nome: 'Aurora', fundo: '#04060a', simbolos: '#c9d1de' },
-  oceano: { nome: 'Oceano', fundo: '#020a10', simbolos: '#c3d6e4' },
-  brasa: { nome: 'Brasa', fundo: '#0b0605', simbolos: '#e8d6cf' },
-  grafite: { nome: 'Grafite', fundo: '#0c0d0f', simbolos: '#d1d5db' },
-  claro: { nome: 'Claro', fundo: '#eef1f7', simbolos: '#1e293b' },
-  'alto-contraste': { nome: 'Alto contraste', fundo: '#000000', simbolos: '#ffffff' },
-  monstrinhos: { nome: 'Monstrinhos', fundo: '#a7d8a8', simbolos: '#0e1f14' },
+  oceano: { nome: 'Ocean', fundo: '#020a10', simbolos: '#c3d6e4' },
+  brasa: { nome: 'Ember', fundo: '#0b0605', simbolos: '#e8d6cf' },
+  grafite: { nome: 'Graphite', fundo: '#0c0d0f', simbolos: '#d1d5db' },
+  claro: { nome: 'Light', fundo: '#eef1f7', simbolos: '#1e293b' },
+  'alto-contraste': { nome: 'High Contrast', fundo: '#000000', simbolos: '#ffffff' },
+  monstrinhos: { nome: 'Critters', fundo: '#a7d8a8', simbolos: '#0e1f14' },
   'neon-city': { nome: 'Neon City', fundo: '#05030a', simbolos: '#eaf6ff' },
   'vice-80': { nome: 'Vice 80', fundo: '#12041f', simbolos: '#fff3f8' },
-  'espaco': { nome: 'Espaço', fundo: '#050510', simbolos: '#eef2ff' },
-  'arcano': { nome: 'Cristal Arcano', fundo: '#010a13', simbolos: '#f0e6d2' },
-  'souls': { nome: 'Terras Sombrias', fundo: '#0a0908', simbolos: '#e8ddc9' },
-  'bosque': { nome: 'Bosque Encantado', fundo: '#0e1f1a', simbolos: '#eef7ea' },
-  'pixel-fazenda': { nome: 'Fazenda Pixel', fundo: '#1d2b1f', simbolos: '#f2ead8' },
+  'espaco': { nome: 'Space', fundo: '#050510', simbolos: '#eef2ff' },
+  'arcano': { nome: 'Arcane Crystal', fundo: '#010a13', simbolos: '#f0e6d2' },
+  'souls': { nome: 'Shadowlands', fundo: '#0a0908', simbolos: '#e8ddc9' },
+  'bosque': { nome: 'Enchanted Forest', fundo: '#0e1f1a', simbolos: '#eef7ea' },
+  'pixel-fazenda': { nome: 'Pixel Farm', fundo: '#1d2b1f', simbolos: '#f2ead8' },
 };
 
 const PADRAO = {
