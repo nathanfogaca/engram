@@ -135,18 +135,14 @@ function lerOpenCode(arq = BANCO_OPENCODE(), agora = new Date()) {
     db = new DatabaseSync(arq, { readOnly: true });
     const hoje0 = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).getTime();
     const semana0 = hoje0 - 6 * 86_400_000;
-    const linhas = db.prepare('SELECT time_created AS t, data FROM message WHERE time_created >= ?').all(semana0);
-    const hoje = { respostas: 0, tokens: 0 }, semana = { respostas: 0, tokens: 0 }, modelos = new Map();
-    for (const l of linhas) {
-      let d; try { d = JSON.parse(l.data); } catch { continue; }
-      if (d?.role !== 'assistant' || !d.tokens) continue;
-      const tk = d.tokens, c = tk.cache || {};
-      const tot = Number(tk.total) || (Number(tk.input) || 0) + (Number(tk.output) || 0) + (Number(tk.reasoning) || 0) + (Number(c.read) || 0) + (Number(c.write) || 0);
-      semana.respostas++; semana.tokens += tot;
-      if (l.t >= hoje0) { hoje.respostas++; hoje.tokens += tot; }
-      if (d.modelID) modelos.set(String(d.modelID).slice(0, 60), (modelos.get(String(d.modelID).slice(0, 60)) || 0) + 1);
-    }
-    return { hoje, semana, modelos: [...modelos].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m]) => m) };
+    // o filtro e a soma ficam no SQLite (json_extract): sem JSON.parse de cada mensagem no processo principal
+    const tot = "COALESCE(json_extract(data, '$.tokens.total'), COALESCE(json_extract(data, '$.tokens.input'), 0) + COALESCE(json_extract(data, '$.tokens.output'), 0)"
+      + " + COALESCE(json_extract(data, '$.tokens.reasoning'), 0) + COALESCE(json_extract(data, '$.tokens.cache.read'), 0) + COALESCE(json_extract(data, '$.tokens.cache.write'), 0))";
+    const onde = "FROM message WHERE time_created >= ? AND json_extract(data, '$.role') = 'assistant' AND json_extract(data, '$.tokens') IS NOT NULL";
+    const soma = desde => { const r = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(${tot}), 0) AS tk ${onde}`).get(desde); return { respostas: Number(r.n) || 0, tokens: Number(r.tk) || 0 }; };
+    const hoje = soma(hoje0), semana = soma(semana0);
+    const modelos = new Map(db.prepare(`SELECT json_extract(data, '$.modelID') AS m, COUNT(*) AS n ${onde} AND m IS NOT NULL GROUP BY m ORDER BY n DESC LIMIT 3`).all(semana0).map(r => [String(r.m).slice(0, 60), r.n]));
+    return { hoje, semana, modelos: [...modelos.keys()] };
   } catch { return null; } finally { try { db?.close(); } catch { /* segue */ } }
 }
 
@@ -173,7 +169,7 @@ class UsoPlano {
   iniciar() {
     setTimeout(() => this.atualizar(), 5000);
     this.timers.push(setInterval(() => this.lerCodex(), CODEX_A_CADA));
-    this.timers.push(setInterval(() => { this.lerAgy(); this.lerOC(); }, CLI_A_CADA));
+    this.timers.push(setInterval(() => { if ((this.falhasAgy || 0) < 3) this.lerAgy(); this.lerOC(); }, CLI_A_CADA)); // falhando, só ao expandir
     for (const t of this.timers) t.unref?.();
   }
 
@@ -218,8 +214,11 @@ class UsoPlano {
     try {
       const r = await this.rodar(this.agyExe, ['usage', '--json'], { timeout: AGY_TIMEOUT });
       const janelas = r.codigo === 0 ? janelasDoAgy(r.saida) : null;
-      if (janelas) this.dados.antigravity = { janelas, visto: new Date().toISOString() };
-      else this.registrar(`uso do plano (Antigravity): agy usage não respondeu (código ${r.codigo})`);
+      if (janelas) { this.dados.antigravity = { janelas, visto: new Date().toISOString() }; this.falhasAgy = 0; }
+      else {
+        this.falhasAgy = (this.falhasAgy || 0) + 1; // sem login (ou o agy mudou): 3 seguidas e a rodada de 10 min para
+        this.registrar(`uso do plano (Antigravity): agy usage não respondeu (código ${r.codigo}, ${this.falhasAgy}ª vez)`);
+      }
       if (r.falhou) this.agyExe = undefined; // sumiu: procura de novo da próxima vez
     } catch (e) { this.registrar(`uso do plano (Antigravity): ${e.message}`); }
     finally { this.rodando.delete('antigravity'); this.lidoEm.antigravity = Date.now(); this.mudou(); }
