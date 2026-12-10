@@ -3041,3 +3041,8 @@ textarea#sql:focus { border-color: rgb(var(--acento1) / .6); box-shadow: 0 0 0 4
 
 .aj-campo .linha select { flex: none; width: 150px; height: 40px; }
 .aj-campo .linha input[type="number"] { flex: 1; min-width: 0; }
+
+/* o balão do que o agente escreve: opaco nos temas claros (translúcido, o código se perdia no fundo) */
+:root[data-tema="claro"] .bolha, :root[data-tema="monstrinhos"] .bolha { background: rgb(var(--superficie-alta)); }
+:root[data-tema="claro"] .bolha-rabo::before, :root[data-tema="claro"] .bolha-rabo::after,
+:root[data-tema="monstrinhos"] .bolha-rabo::before, :root[data-tema="monstrinhos"] .bolha-rabo::after { background: rgb(var(--superficie-alta)); }

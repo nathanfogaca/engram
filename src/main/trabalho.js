@@ -8,12 +8,14 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 
-const EDITORES = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+const EDITORES = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'write_file', 'edit_file']); // os dois últimos são do Antigravity
 // ferramentas que não gravam no disco: enquanto rodam, o que muda na pasta não é do agente
-const SO_LEITURA = new Set(['Read', 'NotebookRead', 'Grep', 'Glob', 'LS', 'WebFetch', 'WebSearch', 'TodoWrite', 'ToolSearch', 'Task']);
+const SO_LEITURA = new Set(['Read', 'read_file', 'NotebookRead', 'Grep', 'Glob', 'LS', 'WebFetch', 'WebSearch', 'TodoWrite', 'ToolSearch', 'Task']);
 // o vigia não olha pastas de sistema nem arquivos que mudam sozinhos (logs, bancos, temporários)
 const PASTAS_FORA = new Set(['node_modules', '__pycache__', 'AppData', 'venv', 'site-packages']);
 const ARQUIVOS_FORA = /\.(log|tmp|temp|lock|pid|pyc|swp|etl|db|db-wal|db-shm|db-journal|sqlite|sqlite-wal|sqlite-shm)$/i;
+// os agentes que mandam ganchos (antes e depois de cada ferramenta); o gancho já converte o Path do Antigravity em file_path
+const comGanchos = p => ['claude', 'antigravity'].includes(p || 'claude');
 const OCUPADO = new Set(['pensando', 'trabalhando']);
 const FOLGA_MS = 3000; // depois de um comando terminar, o disco ainda pode estar gravando
 const ACAO_MAX_MS = 10 * 60_000; // comando sem fim (falhou sem PostToolUse) deixa de valer
@@ -91,7 +93,7 @@ class Trabalho {
       const s = this.janelas.cerebro.sessao(sessao);
       a = {
         janelas: 0, antes: new Map(), recentes: new Map(), vistos: new Map(), datas: new Map(), desde: Date.now(), vigia: null, timers: new Map(),
-        ganchos: (s?.provedor || 'claude') === 'claude', acoes: 0, ultimaAcao: 0, fimAcao: 0,
+        ganchos: comGanchos(s?.provedor), acoes: 0, ultimaAcao: 0, fimAcao: 0,
       };
       this.assistindo.set(sessao, a);
     }
@@ -152,7 +154,7 @@ class Trabalho {
     const s = this.janelas.cerebro.sessao(sessao);
     if (!s) throw Object.assign(new Error('sessão não encontrada'), { status: 404 });
     const j = this.janelas.ativas.get(sessao);
-    return { id: s.id, nome: s.nome, provedor: s.provedor, modelo: s.modelo, papel: s.papel, pasta: this.pastaDe(sessao), estado: j ? j.estado : 'encerrada', viva: !!j, ganchos: (s.provedor || 'claude') === 'claude' };
+    return { id: s.id, nome: s.nome, provedor: s.provedor, modelo: s.modelo, papel: s.papel, pasta: this.pastaDe(sessao), estado: j ? j.estado : 'encerrada', viva: !!j, ganchos: comGanchos(s.provedor) };
   }
 
   /** O agente está fazendo algo que pode gravar no disco? Só então o vigia conta o que mudou na pasta. */
@@ -168,7 +170,7 @@ class Trabalho {
   /** Os ganchos (Claude Code): antes e depois de cada edição, lidos do disco pelo Engram. */
   evento(sessao, evento, ferramenta, entrada) {
     // o Codex também manda um aviso (fim de turno) por aqui: sem ganchos, nada a guardar
-    const a = this.assistindo.get(sessao) || ((this.janelas.cerebro.sessao(sessao)?.provedor || 'claude') === 'claude' ? this.estado(sessao) : null);
+    const a = this.assistindo.get(sessao) || (comGanchos(this.janelas.cerebro.sessao(sessao)?.provedor) ? this.estado(sessao) : null);
     if (!a?.ganchos) return;
     const comando = ferramenta && !EDITORES.has(ferramenta) && !SO_LEITURA.has(ferramenta);
     if (evento === 'PreToolUse' && comando) { a.acoes++; a.ultimaAcao = Date.now(); }
