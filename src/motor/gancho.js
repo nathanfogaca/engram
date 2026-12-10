@@ -37,13 +37,14 @@ function curto(entrada) {
 const { ENGRAM_URL: url, ENGRAM_TOKEN: token, ENGRAM_SESSAO: sessao } = process.env;
 
 // O que o CLI espera ler antes de o gancho sair (a decisão do PreToolUse do Antigravity). Toda saída passa por
-// sair(), para que a resposta vá mesmo quando o Engram não responde, dá erro ou demora.
-let paraOCli = null;
+// sair(), para que a resposta vá mesmo quando o Engram não responde, dá erro ou demora. Só a primeira chamada vale:
+// as seguintes (o 'error' depois do timeout, o catch depois de sair sem variáveis) não cortam a escrita em andamento.
+let paraOCli = null, saindo = false;
 function sair() {
+  if (saindo) return;
+  saindo = true;
   if (paraOCli === null) process.exit(0);
-  const r = paraOCli;
-  paraOCli = null;
-  try { process.stdout.write(r, () => process.exit(0)); } catch { process.exit(0); }
+  try { process.stdout.write(paraOCli, () => process.exit(0)); } catch { process.exit(0); }
 }
 
 // barrar: 'claude' ou 'antigravity', só no PreToolUse. Se o Engram responder "negar" (arquivo com segredo que a
@@ -97,7 +98,7 @@ if (process.argv.length > 2 && ultimo.trim().startsWith('{')) {
     else if (d.hookEventName) {
       try { process.stdout.write('{}\n'); } catch { /* segue */ }
     }
-    if (!url || !token || !sessao) sair();
+    if (!url || !token || !sessao) return sair();
     const argEv = process.argv[2] && !process.argv[2].trim().startsWith('{') ? process.argv[2].trim() : '';
     const evento = argEv || d.hook_event_name || (d.hookEventName === 'PreInvocation' ? 'UserPromptSubmit' : d.hookEventName) || '';
     const ferramenta = d.tool_name || d.toolCall?.name || null;
@@ -110,4 +111,5 @@ if (process.argv.length > 2 && ultimo.trim().startsWith('{')) {
     }, d.hookEventName === 'PreToolUse' ? 'antigravity' : d.hook_event_name === 'PreToolUse' ? 'claude' : null);
   });
 }
-setTimeout(sair, 4000); // o agy espera até 5 s (timeout do hooks.json): a resposta sai antes
+// o agy espera até 5 s (timeout do hooks.json): a resposta sai antes; se a escrita travou, encerra assim mesmo
+setTimeout(() => (saindo ? process.exit(0) : sair()), 4000);
