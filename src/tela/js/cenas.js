@@ -267,7 +267,7 @@ export class Cenas {
       el("div", { class: "opcoes" }, ...opcs),
       blocoPrompts,
       el("div", { class: "nunca" }, el("span", { class: "ic", text: "!" }), el("span", {}, el("b", { text: "Nunca entra: conversa, token, chave nem arquivo dos agentes." }), " A cena é só o desenho do time.")),
-      el("div", { class: "rodape" }, el("button", { class: "btn", text: "Cancelar", onclick: () => this.fecharVeus() }), ok));
+      el("div", { class: "cu-rodape" }, el("button", { class: "btn", text: "Cancelar", onclick: () => this.fecharVeus() }), ok));
     campo.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); salvar(); } });
     setTimeout(() => { campo.focus(); campo.select(); }, 260);
     return v;
@@ -304,7 +304,7 @@ export class Cenas {
       exigeLeitura ? this.blocoInstrucoes(c) : null,
       exigeLeitura ? el("label", { class: "opc" }, li, el("span", { class: "caixa-m" }), el("span", {}, el("b", { text: "Li as instruções e quero recriar" }))) : null,
       el("div", { class: "opcoes" }, ...opcs, linhaPrompt),
-      el("div", { class: "rodape" }, el("button", { class: "btn", text: "Cancelar", onclick: () => this.fecharVeus() }), ok));
+      el("div", { class: "cu-rodape" }, el("button", { class: "btn", text: "Cancelar", onclick: () => this.fecharVeus() }), ok));
   }
 
   /** "Novo palco a partir de template" (no seletor de palcos): escolhe a cena; depois, o palco vazio. */
@@ -323,7 +323,7 @@ export class Cenas {
       el("p", { class: "sub", text: "Um time inteiro com um clique: agentes, ligações, revisões, setores e o prompt inicial de cada um. Os templates são as cenas: as prontas do Engram e as que você salvou. Sem conversa, token, chave nem arquivo." }),
       el("div", { class: "tpl-grupo", text: "Prontas" }), el("div", { class: "tpl-lista" }, ...prontas.map(item)),
       suas.length ? el("div", { class: "tpl-grupo", text: "Suas cenas" }) : null, suas.length ? el("div", { class: "tpl-lista" }, ...suas.map(item)) : null,
-      el("div", { class: "rodape" }, el("button", { class: "btn", text: "Cancelar", onclick: () => this.fecharVeus() })));
+      el("div", { class: "cu-rodape" }, el("button", { class: "btn", text: "Cancelar", onclick: () => this.fecharVeus() })));
   }
 
   async recriar(c, { palco, modo, confirmado, prompts = true }) {
@@ -396,7 +396,7 @@ export class Cenas {
       el("p", { class: "sub", text: "Um arquivo .json para passar o time a outra pessoa. Só o desenho: nada de conversa, token ou chave." }),
       ver,
       el("div", { class: "aviso-fora", style: { marginTop: "10px" } }, el("span", { class: "ic", text: "!" }), el("span", { text: "O arquivo leva as instruções dos setores e das automações: revise antes de mandar a alguém." })),
-      el("div", { class: "rodape" }, el("button", { class: "btn", text: "Fechar", onclick: () => this.fecharVeus() }), el("button", { class: "btn-brilho", onclick: baixar }, el("span", { text: "Baixar arquivo" }))));
+      el("div", { class: "cu-rodape" }, el("button", { class: "btn", text: "Fechar", onclick: () => this.fecharVeus() }), el("button", { class: "btn-brilho", onclick: baixar }, el("span", { text: "Baixar arquivo" }))));
   }
 
   /** Depois de importar: o que a cena de fora manda os agentes fazerem, para a pessoa ler antes de recriar. */
@@ -405,7 +405,7 @@ export class Cenas {
       el("h3", { text: `Cena importada: “${c.nome}”` }),
       el("div", { class: "aviso-fora" }, el("span", { class: "ic", text: "!" }), el("span", {}, el("b", { text: "Esta cena veio de outra pessoa: leia as instruções antes de recriar." }), " Elas viram ordem para os agentes que a cena abrir.")),
       this.blocoInstrucoes(c),
-      el("div", { class: "rodape" }, el("button", { class: "btn", text: "Depois", onclick: () => this.fecharVeus() }), el("button", { class: "btn-brilho", onclick: () => this.dialogoRecriar(c) }, el("span", { text: "Recriar…" }))));
+      el("div", { class: "cu-rodape" }, el("button", { class: "btn", text: "Depois", onclick: () => this.fecharVeus() }), el("button", { class: "btn-brilho", onclick: () => this.dialogoRecriar(c) }, el("span", { text: "Recriar…" }))));
   }
 
   dialogoImportar() {
@@ -435,7 +435,7 @@ export class Cenas {
       el("h3", { text: "Importar cena" }),
       el("p", { class: "sub", text: "Solte aqui o .json de uma cena que alguém te mandou. Ela entra na lista; para usar, é só recriar. O Engram guarda só o desenho e joga fora o resto." }),
       solta, entrada,
-      el("div", { class: "rodape" }, el("button", { class: "btn", text: "Fechar", onclick: () => this.fecharVeus() })));
+      el("div", { class: "cu-rodape" }, el("button", { class: "btn", text: "Fechar", onclick: () => this.fecharVeus() })));
   }
 
   /** Troca de palco: o painel de uso e a lista (os destinos mudam) refletem o palco novo. */
