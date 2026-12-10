@@ -566,6 +566,7 @@ async function iniciar() {
   quadro = new Quadro({ palco, palcos, aoAbrirNota: abrirNota });
   esperando = new Esperando({ aoAbrir: id => { focarAgente(id); setTimeout(() => abrirLeitor(id), 400); } });
   cenas = new Cenas({ palco, palcos });
+  palcos.aoTemplate = () => { palco.automacoes?.fecharMenu?.(); cenas.dialogoNovoPalco(); }; // fecha o menu Ferramentas atrás do diálogo
   quadro.aoAbrir = () => cenas.fechar(true); // uma folha de baixo por vez
   cenas.aoAbrir = () => quadro.abrir(false, true);
   fonteCerebro = new FonteCerebro({});

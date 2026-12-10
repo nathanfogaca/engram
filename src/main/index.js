@@ -125,6 +125,7 @@ async function iniciarNucleo() {
   janelas.notificar = notificar; // aviso do Windows: pergunta do terminal com mensagens na fila e conversa grande
   // Lote 3: cenas (o desenho do time guardado para recriar) e o medidor de uso de cada agente
   const cenas = new Cenas({ db, cfg, janelas, automacoes, avisar });
+  janelas.cenas = cenas; // a ferramenta aplicar_template do maestro
   janelas.uso = new Uso(cfg);
   const extensoes = new Extensoes({ dados: c.dados, cfg, salvarConfig: config.salvar, avisar, registrar: config.registrar });
   const previa = new Previa({ codigo, arquivos: janelas.arquivos, avisar, registrar: config.registrar });

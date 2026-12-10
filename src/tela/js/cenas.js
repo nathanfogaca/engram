@@ -132,16 +132,19 @@ export class Cenas {
       el("span", {}, el("b", { text: r.setores ?? 0 }), ` setor${r.setores === 1 ? "" : "es"}`),
       r.automacoes ? el("span", {}, el("b", { text: r.automacoes }), ` automaç${r.automacoes > 1 ? "ões" : "ão"}`) : null,
       r.postits ? el("span", {}, el("b", { text: r.postits }), ` post-it${r.postits > 1 ? "s" : ""}`) : null,
+      r.prompts ? el("span", { title: "Agentes que recebem um prompt inicial ao nascer" }, el("b", { text: r.prompts }), ` prompt${r.prompts > 1 ? "s" : ""}`) : null,
     ];
     return el("div", { class: `cena${c.id === this.novaId && !movimentoReduzido ? " nasce" : ""}`, style: { "--cc": cor }, "data-id": c.id },
       el("div", { class: "mini" }, this.miniatura(c.dados)),
       el("div", { class: "info" },
-        el("h3", {}, el("i"), el("span", { text: c.nome, title: c.nome }), c.origem === "importada" ? el("em", { class: "origem", text: "importada", title: "Esta cena veio de outra pessoa" }) : null),
-        el("div", { class: "data", text: c.criada ? `salva em ${dataBr(c.criada)}` : "" }),
+        el("h3", {}, el("i"), el("span", { text: c.nome, title: c.nome }),
+          c.origem === "importada" ? el("em", { class: "origem", text: "importada", title: "Esta cena veio de outra pessoa" })
+            : c.origem === "pronta" ? el("em", { class: "origem pronta", text: "pronta", title: "Template que vem com o Engram" }) : null),
+        el("div", { class: "data", text: c.origem === "pronta" ? "template do Engram" : c.criada ? `salva em ${dataBr(c.criada)}` : "" }),
         el("div", { class: "cont" }, ...cont)),
       el("div", { class: "acoes" },
         el("button", { class: "btn pequeno", text: "Exportar", title: "Exportar como .json", onclick: () => this.dialogoExportar(c) }),
-        el("button", { class: "btn pequeno", text: "Remover", title: "Tirar a cena da lista (os agentes do palco não mudam)", onclick: () => this.remover(c) }),
+        c.origem === "pronta" ? null : el("button", { class: "btn pequeno", text: "Remover", title: "Tirar a cena da lista (os agentes do palco não mudam)", onclick: () => this.remover(c) }),
         el("button", { class: "btn-brilho pequeno", onclick: () => this.dialogoRecriar(c) }, el("span", { text: "Recriar" }))));
   }
 
@@ -221,7 +224,7 @@ export class Cenas {
     const lista = c.instrucoes || [];
     if (!lista.length) return null;
     return el("div", { class: "instr-lista" }, ...lista.map(i => el("div", { class: "instr" },
-      el("b", { text: `${i.tipo === "setor" ? "Setor" : "Automação"} ${i.nome || ""}` }), i.quando ? el("small", { text: ` · ${i.quando}` }) : null,
+      el("b", { text: `${i.tipo === "setor" ? "Setor" : i.tipo === "agente" ? "Prompt inicial de" : "Automação"} ${i.nome || ""}` }), i.quando ? el("small", { text: ` · ${i.quando}` }) : null,
       el("p", { text: i.texto || "(sem texto)" }))));
   }
 
@@ -234,12 +237,20 @@ export class Cenas {
   dialogoSalvar() {
     const campo = el("input", { type: "text", maxlength: "40", autocomplete: "off", value: "Time completo", id: "cena-nome" });
     const opcs = OPCOES_SALVAR.map(([k, t, s, on, tag]) => this.opcao({ nome: "inc", titulo: t, sub: s, marcado: on, tag, dado: k }));
+    // o prompt inicial de cada agente (opcional): a pessoa escreve aqui; nunca sai da conversa do agente
+    const agentes = this.palcos.agentesDe(this.palcos.atual);
+    const camposPrompt = agentes.map(a => el("textarea", { class: "cena-prompt", rows: "2", maxlength: "4000", placeholder: `Prompt inicial de ${a.nome} (opcional)`, "data-id": a.id, "aria-label": `Prompt inicial de ${a.nome}` }));
+    const blocoPrompts = agentes.length ? el("details", { class: "cena-prompts" },
+      el("summary", { text: "Prompt inicial de cada agente (opcional)" }),
+      el("p", { class: "sub", text: "A primeira mensagem que cada agente recebe ao nascer, em seu nome. Em branco: ele só espera." }),
+      ...agentes.map((a, i) => el("label", { class: "campo" }, el("span", { text: a.nome }), camposPrompt[i]))) : null;
     const salvar = async () => {
       const incluir = Object.fromEntries(opcs.map(o => { const i = o.querySelector("input"); return [i.dataset.k, i.checked]; }));
+      const prompts = Object.fromEntries(camposPrompt.filter(c => c.value.trim()).map(c => [c.dataset.id, c.value.trim()]));
       const nome = campo.value.trim() || "Cena sem nome";
       ok.disabled = true;
       try {
-        const c = await api("/api/cenas", { json: { nome, palco: this.palcos.atual, incluir } });
+        const c = await api("/api/cenas", { json: { nome, palco: this.palcos.atual, incluir, prompts } });
         this.novaId = c?.id || null;
         this.fecharVeus();
         const r = c?.resumo || {};
@@ -254,6 +265,7 @@ export class Cenas {
       el("p", { class: "sub", text: `Guarda o que está em ${this.palcos.nomeDe(this.palcos.atual)} agora para recriar com um clique, aqui ou no computador de outra pessoa.` }),
       el("label", { class: "campo", for: "cena-nome", text: "Nome da cena" }), campo,
       el("div", { class: "opcoes" }, ...opcs),
+      blocoPrompts,
       el("div", { class: "nunca" }, el("span", { class: "ic", text: "!" }), el("span", {}, el("b", { text: "Nunca entra: conversa, token, chave nem arquivo dos agentes." }), " A cena é só o desenho do time.")),
       el("div", { class: "rodape" }, el("button", { class: "btn", text: "Cancelar", onclick: () => this.fecharVeus() }), ok));
     campo.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); salvar(); } });
@@ -261,34 +273,60 @@ export class Cenas {
     return v;
   }
 
-  async dialogoRecriar(c) {
+  /** `soVazio`: veio do "Novo palco a partir de template" (só palcos vazios, o primeiro já marcado). */
+  async dialogoRecriar(c, { soVazio = false } = {}) {
     await this.carregar().catch(() => {}); // destinos de agora (quais palcos estão vazios)
     const d = c.dados || {}, r = c.resumo || {};
     const atual = this.palcos.atual;
-    const opcs = [this.opcao({ tipo: "radio", nome: "modo", valor: "ao_lado", titulo: "Neste palco, ao lado do que já está", sub: "os agentes de agora continuam como estão; a cena abre num lugar livre do palco", marcado: true, tag: "padrão" })];
+    const primeiroVazio = this.destinos.find(x => x.vazio)?.n;
+    const opcs = soVazio ? [] : [this.opcao({ tipo: "radio", nome: "modo", valor: "ao_lado", titulo: "Neste palco, ao lado do que já está", sub: "os agentes de agora continuam como estão; a cena abre num lugar livre do palco", marcado: true, tag: "padrão" })];
     for (const dest of this.destinos) {
       const nome = dest.nome || `Palco ${dest.n}`;
-      opcs.push(this.opcao({ tipo: "radio", nome: "modo", valor: `vazio:${dest.n}`, titulo: `Em ${nome}, vazio`, desligado: !dest.vazio, tag: dest.vazio ? "vazio" : `tem ${plural(dest.agentes ?? 0, "agente", "agentes")}`,
+      opcs.push(this.opcao({ tipo: "radio", nome: "modo", valor: `vazio:${dest.n}`, titulo: `Em ${nome}, vazio`, desligado: !dest.vazio, marcado: soVazio && dest.n === primeiroVazio, tag: dest.vazio ? "vazio" : `tem ${plural(dest.agentes ?? 0, "agente", "agentes")}`,
         sub: dest.vazio ? "abre como foi salva, no palco inteiro" : "só num palco sem agente, setor, automação nem post-it. O Engram nunca fecha agente." }));
     }
+    const semVazio = soVazio && !primeiroVazio;
+    const comPrompt = el("input", { type: "checkbox", checked: true });
+    const linhaPrompt = r.prompts ? el("label", { class: "opc" }, comPrompt, el("span", { class: "caixa-m" }),
+      el("span", {}, el("b", { text: `Mandar o prompt inicial de cada agente (${r.prompts})` }), el("small", { text: "a primeira mensagem de cada um, em seu nome: cada agente gasta um turno curto para ler" }))) : null;
     const exigeLeitura = c.origem === "importada" && (c.instrucoes || []).length > 0;
     const li = el("input", { type: "checkbox" });
-    const ok = el("button", { class: "btn-brilho", ...(exigeLeitura ? { disabled: true } : {}), onclick: () => {
+    const ok = el("button", { class: "btn-brilho", ...(exigeLeitura || semVazio ? { disabled: true } : {}), onclick: () => {
       const escolhido = opcs.map(o => o.querySelector("input")).find(i => i.checked)?.value || "ao_lado";
-      this.recriar(c, { ...(escolhido === "ao_lado" ? { palco: atual, modo: "ao_lado" } : { palco: Number(escolhido.split(":")[1]), modo: "vazio" }), ...(exigeLeitura ? { confirmado: true } : {}) });
-    } }, el("span", { text: "Recriar agora" }));
-    li.onchange = () => { ok.disabled = exigeLeitura && !li.checked; };
+      this.recriar(c, { ...(escolhido === "ao_lado" ? { palco: atual, modo: "ao_lado" } : { palco: Number(escolhido.split(":")[1]), modo: "vazio" }), ...(exigeLeitura ? { confirmado: true } : {}), prompts: !r.prompts || comPrompt.checked });
+    } }, el("span", { text: soVazio ? "Abrir o palco" : "Recriar agora" }));
+    li.onchange = () => { ok.disabled = (exigeLeitura && !li.checked) || semVazio; };
     this.veu(
-      el("h3", { text: `Recriar “${c.nome}”` }),
+      el("h3", { text: soVazio ? `Novo palco: “${c.nome}”` : `Recriar “${c.nome}”` }),
       el("p", { class: "sub", text: `${plural(r.agentes ?? d.cartoes?.length ?? 0, "agente", "agentes")}, ${plural(r.setores ?? 0, "setor", "setores")}. Você vê cada peça nascer no palco.` }),
+      semVazio ? el("div", { class: "aviso-fora" }, el("span", { class: "ic", text: "!" }), el("span", {}, el("b", { text: "Nenhum palco está vazio." }), " Esvazie um palco, ou recrie ao lado do que já está pela aba Cenas. O Engram nunca fecha agente.")) : null,
       exigeLeitura ? el("div", { class: "aviso-fora" }, el("span", { class: "ic", text: "!" }), el("span", {}, el("b", { text: "Esta cena veio de outra pessoa: leia as instruções antes de recriar." }), " Elas viram ordem para os agentes que a cena abrir.")) : null,
       exigeLeitura ? this.blocoInstrucoes(c) : null,
       exigeLeitura ? el("label", { class: "opc" }, li, el("span", { class: "caixa-m" }), el("span", {}, el("b", { text: "Li as instruções e quero recriar" }))) : null,
-      el("div", { class: "opcoes" }, ...opcs),
+      el("div", { class: "opcoes" }, ...opcs, linhaPrompt),
       el("div", { class: "rodape" }, el("button", { class: "btn", text: "Cancelar", onclick: () => this.fecharVeus() }), ok));
   }
 
-  async recriar(c, { palco, modo, confirmado }) {
+  /** "Novo palco a partir de template" (no seletor de palcos): escolhe a cena; depois, o palco vazio. */
+  async dialogoNovoPalco() {
+    await this.carregar().catch(() => {});
+    const item = c => {
+      const r = c.resumo || {};
+      return el("button", { class: `tpl-item${c.origem === "pronta" ? " pronta" : ""}`, onclick: () => this.dialogoRecriar(c, { soVazio: true }) },
+        el("div", { class: "mini" }, this.miniatura(c.dados)),
+        el("b", { text: c.nome }),
+        el("small", { text: `${plural(r.agentes ?? 0, "agente", "agentes")} · ${plural(r.setores ?? 0, "setor", "setores")}${c.origem === "importada" ? " · importada" : ""}` }));
+    };
+    const prontas = this.cenas.filter(c => c.origem === "pronta"), suas = this.cenas.filter(c => c.origem !== "pronta");
+    this.veu(
+      el("h3", { text: "Novo palco a partir de template" }),
+      el("p", { class: "sub", text: "Um time inteiro com um clique: agentes, ligações, revisões, setores e o prompt inicial de cada um. Os templates são as cenas: as prontas do Engram e as que você salvou. Sem conversa, token, chave nem arquivo." }),
+      el("div", { class: "tpl-grupo", text: "Prontas" }), el("div", { class: "tpl-lista" }, ...prontas.map(item)),
+      suas.length ? el("div", { class: "tpl-grupo", text: "Suas cenas" }) : null, suas.length ? el("div", { class: "tpl-lista" }, ...suas.map(item)) : null,
+      el("div", { class: "rodape" }, el("button", { class: "btn", text: "Cancelar", onclick: () => this.fecharVeus() })));
+  }
+
+  async recriar(c, { palco, modo, confirmado, prompts = true }) {
     if (this.pedindo) return;
     this.pedindo = true;
     this.fecharVeus();
@@ -297,13 +335,13 @@ export class Cenas {
       // noutro palco: vai até lá ANTES, para a pessoa ver cada peça nascer
       if (palco !== this.palcos.atual && !(await this.palcos.trocar(palco))) return;
       this.mostrarProgresso(c.nome, 0, c.resumo?.agentes ?? c.dados?.cartoes?.length ?? 0);
-      const r = await api(`/api/cenas/${c.id}/recriar`, { json: { palco, modo, ...(confirmado ? { confirmado: true } : {}) } });
+      const r = await api(`/api/cenas/${c.id}/recriar`, { json: { palco, modo, prompts, ...(confirmado ? { confirmado: true } : {}) } });
       const parou = r?.completa === false;
       this.esconderProgresso(!parou, parou);
       if (!movimentoReduzido) this.palco.enquadrar(true); else this.palco.enquadrar(false);
       const erros = r?.erros || [];
       avisar({ rota: parou ? "Cena recriada só em parte" : "Cena recriada", cor: parou || erros.length ? "#ffc857" : "#4ade9f", tempo: parou || erros.length ? 14000 : 6500,
-        texto: `“${c.nome}”: ${plural(r?.abertos ?? 0, "agente aberto", "agentes abertos")}.${r?.maestro_reaproveitado ? " O maestro que já estava aqui ficou com as linhas." : ""}${erros.length ? ` ${erros.join("; ")}` : ""}` });
+        texto: `“${c.nome}”: ${plural(r?.abertos ?? 0, "agente aberto", "agentes abertos")}.${r?.maestro_reaproveitado ? " O maestro que já estava aqui ficou com as linhas." : ""}${r?.maestro_sem_prompt ? " O prompt do maestro da cena não foi mandado a ele." : ""}${erros.length ? ` ${erros.join("; ")}` : ""}` });
       if (r?.aviso) avisar({ rota: "Sobre as automações da cena", texto: String(r.aviso), cor: "#ffc857", tempo: 12000 });
     } catch (e) {
       this.esconderProgresso(false);

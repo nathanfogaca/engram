@@ -131,3 +131,11 @@
 /* o menu Ferramentas nunca passa do topo da janela (com uma folha de baixo aberta ele sobe junto com a barra e rola por dentro) */
 .ferramentas-menu { max-height: calc(100vh - 130px); overflow-y: auto; scrollbar-width: thin; }
 body.folha-aberta .ferramentas-menu { max-height: calc(48vh - 130px); }
+
+/* novo palco a partir de template: a última linha da lista */
+.palco-template {
+  position: relative; display: flex; align-items: center; gap: 9px; width: 100%; margin-top: 4px; padding: 7px 9px; border-radius: 11px; cursor: pointer;
+  font: inherit; text-align: left; color: inherit; border: 1px dashed rgb(var(--acento2) / .45); background: rgb(var(--acento2) / .05); transition: background .18s, border-color .25s;
+}
+.palco-template:hover, .palco-template:focus-visible { background: rgb(var(--acento2) / .14); border-color: rgb(var(--acento2) / .8); outline: none; }
+.palco-template .palco-num { color: rgb(var(--acento2)); font-size: 14px; }

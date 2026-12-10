@@ -199,6 +199,7 @@ mark { background: rgb(var(--acento1) / .3); color: var(--texto-forte); border-r
 @keyframes varrer { 0%, 60% { transform: translateX(-120%) skewX(-20deg); } 100% { transform: translateX(220%) skewX(-20deg); } }
 .btn-brilho:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px rgb(var(--tinta) / .25) inset, 0 12px 36px rgb(var(--acento1) / .6), 0 0 60px rgb(var(--acento2) / .35); }
 .btn-brilho:active { transform: scale(.97); }
+.btn-brilho:disabled { opacity: .5; cursor: default; transform: none; } /* desligado não pode parecer ativo (nem subir no hover) */
 .btn-icone {
   width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--borda); background: rgb(var(--tinta) / .05);
   cursor: pointer; display: grid; place-items: center; line-height: 1; transition: background .2s, transform .2s var(--mola);

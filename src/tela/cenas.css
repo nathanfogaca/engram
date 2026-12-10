@@ -58,13 +58,13 @@
 #veus { position: relative; z-index: 70; }
 .veu { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgb(2 4 8 / .6); backdrop-filter: blur(6px); opacity: 0; pointer-events: none; transition: opacity .35s; }
 .veu.on { opacity: 1; pointer-events: auto; }
-.cu-dialogo { width: 480px; max-width: calc(100vw - 32px); max-height: calc(100vh - 40px); overflow: auto; padding: 20px 22px; border-radius: 22px; background: linear-gradient(180deg, rgb(20 25 37 / .98), rgb(10 13 20 / .98));
+.cu-dialogo { width: 480px; max-width: calc(100vw - 32px); max-height: calc(100vh - 40px); overflow: auto; padding: 20px 22px; border-radius: 22px; background: linear-gradient(180deg, rgb(var(--superficie-alta) / .98), rgb(var(--superficie) / .98)); /* cores do tema: no claro e no monstrinhos o texto é escuro */
   border: 1px solid var(--borda-forte); box-shadow: 0 0 0 1px rgb(var(--acento3) / .18), 0 0 80px -20px rgb(var(--acento3) / .6), 0 40px 100px rgb(0 0 0 / .7); transform: translateY(24px) scale(.95); transition: transform .5s var(--mola); color: var(--texto); }
 .veu.on .cu-dialogo { transform: none; }
 .cu-dialogo h3 { margin: 0 0 4px; font-size: 17px; color: var(--texto-forte); }
 .cu-dialogo .sub { margin: 0 0 14px; color: var(--discreto); font-size: 12.5px; }
 .cu-dialogo label.campo { display: block; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--discreto); margin-bottom: 5px; }
-.cu-dialogo input[type=text] { width: 100%; padding: 9px 12px; border-radius: 11px; border: 1px solid var(--borda-forte); background: rgb(0 0 0 / .35); color: var(--texto); font: inherit; outline: none; transition: box-shadow .3s, border-color .3s; }
+.cu-dialogo input[type=text] { width: 100%; padding: 9px 12px; border-radius: 11px; border: 1px solid var(--borda-forte); background: rgb(var(--poco) / .35); color: var(--texto); font: inherit; outline: none; transition: box-shadow .3s, border-color .3s; }
 .cu-dialogo input[type=text]:focus { border-color: rgb(var(--acento3) / .7); box-shadow: 0 0 22px -4px rgb(var(--acento3) / .6); }
 .opcoes { display: flex; flex-direction: column; gap: 6px; margin: 14px 0; }
 .opc { display: flex; gap: 11px; align-items: flex-start; padding: 8px 11px; border-radius: 12px; cursor: pointer; background: rgb(255 255 255 / .03); border: 1px solid var(--borda); transition: background .25s, border-color .25s; }
@@ -152,7 +152,7 @@
 .aviso-fora { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; color: #ffeec2; background: rgb(255 200 87 / .08); border: 1px solid rgb(255 200 87 / .4); margin-bottom: 10px; }
 .aviso-fora .ic { flex: none; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: rgb(255 200 87 / .2); color: var(--ambar); font-weight: 800; font-size: 13px; }
 .instr-lista { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow: auto; margin: 0 0 12px; padding: 2px; scrollbar-width: thin; }
-.instr { padding: 9px 11px; border-radius: 11px; background: rgb(0 0 0 / .3); border: 1px solid var(--borda); font-size: 12.5px; }
+.instr { padding: 9px 11px; border-radius: 11px; background: rgb(var(--poco) / .3); border: 1px solid var(--borda); font-size: 12.5px; }
 .instr b { color: var(--texto-forte); } .instr small { color: var(--discreto); }
 .instr p { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--texto); line-height: 1.5; }
 .cena-progresso.parcial { border-color: rgb(255 200 87 / .6); box-shadow: 0 0 40px -8px rgb(255 200 87 / .6), 0 20px 50px rgb(0 0 0 / .5); }
@@ -161,4 +161,28 @@
 .uso-total .estimado { padding: 1px 8px; border-radius: 999px; font-size: 10.5px; color: #ffe9b0; background: rgb(255 200 87 / .12); border: 1px solid rgb(255 200 87 / .35); }
 
 /* diálogo alto (cena de fora, com instruções): o rodapé com os botões fica sempre à vista */
-.cu-dialogo .rodape { position: sticky; bottom: -20px; margin: 16px -22px -20px; padding: 12px 22px 16px; background: linear-gradient(180deg, transparent, rgb(10 13 20 / .98) 35%); }
+.cu-dialogo .rodape { position: sticky; bottom: -20px; margin: 16px -22px -20px; padding: 12px 22px 16px; background: linear-gradient(180deg, transparent, rgb(var(--superficie) / .98) 35%); }
+
+/* templates: as cenas prontas, o prompt inicial e o "novo palco a partir de template" */
+.cena h3 .origem.pronta { color: #c9f7ff; background: rgb(56 214 245 / .14); border-color: rgb(56 214 245 / .45); }
+.cena-prompts { margin: 4px 0 12px; }
+.cena-prompts summary { cursor: pointer; font-weight: 600; color: var(--texto-forte); padding: 4px 0; }
+.cena-prompts .campo { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; }
+.cena-prompts .campo span { font-size: 12px; color: var(--discreto); }
+.cena-prompt { width: 100%; resize: vertical; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--borda-forte); background: rgb(var(--poco) / .35); color: var(--texto); font: inherit; font-size: 12.5px; outline: none; }
+.cena-prompt:focus { border-color: rgb(var(--acento3) / .7); }
+.tpl-grupo { margin: 12px 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--discreto); }
+.tpl-lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tpl-item { display: flex; flex-direction: column; gap: 3px; padding: 0 0 9px; border-radius: 14px; overflow: hidden; cursor: pointer; font: inherit; text-align: left; color: inherit;
+  border: 1px solid var(--borda); background: rgb(var(--poco) / .25); transition: border-color .2s, box-shadow .25s, transform .2s; }
+.tpl-item:hover, .tpl-item:focus-visible { border-color: rgb(var(--acento2) / .7); box-shadow: 0 0 22px -6px rgb(var(--acento2) / .7); transform: translateY(-1px); outline: none; }
+.tpl-item .mini { height: 92px; position: relative; background: rgb(0 0 0 / .3); border-bottom: 1px solid var(--borda); }
+.tpl-item .mini svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tpl-item b { padding: 0 10px; color: var(--texto-forte); }
+.tpl-item small { padding: 0 10px; font-size: 11px; color: var(--discreto); }
+
+/* temas claros: os avisos e selos em âmbar/ciano claros somem no fundo claro; o texto vai para o tom escuro da cor */
+:root:is([data-tema="claro"], [data-tema="monstrinhos"]) :is(.nunca, .aviso-fora, .cena h3 .origem, .uso-total .estimado) { color: color-mix(in srgb, var(--ambar) 70%, var(--texto-forte)); }
+:root:is([data-tema="claro"], [data-tema="monstrinhos"]) .cena h3 .origem.pronta { color: color-mix(in srgb, rgb(var(--acento2)) 60%, var(--texto-forte)); }
+/* o .json é código: nos temas claros vira painel escuro sólido (como o terminal), para as cores do realce lerem */
+:root:is([data-tema="claro"], [data-tema="monstrinhos"]) .json { background: #101521; }
