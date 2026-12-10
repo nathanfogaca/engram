@@ -194,6 +194,7 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
   rota('POST', '/api/sessoes/:id/prompt', (p, b) => {
     try { return { na_frente: janelas.digitar(p.id, b.texto) }; } catch (e) { throw new ErroRota(400, e.message); }
   });
+  rota('POST', '/api/sessoes/:id/continuar', p => { janelas.continuarPausada(p.id); return { ok: true }; });
   rota('POST', '/api/sessoes/:id/interromper', p => { janelas.interromper(p.id); return { ok: true }; });
   rota('POST', '/api/sessoes/:id/confiar', p => {
     let outras = 0;
@@ -299,7 +300,7 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
   rota('POST', '/api/skills/:nome/abrir-pasta', erro400(p => { require('electron').shell.openPath(skills.caminho(p.nome)); return { ok: true }; }));
 
   // ---------------------------------------------------------------- geral, tema e primeiro uso
-  const CAMPOS_GERAIS = ['pasta_trabalho', 'max_janelas', 'max_mensagens_par_10min', 'max_arquivo_mb', 'contexto', 'atualizar_sozinho', 'padrao_agente', 'padrao_modelo', 'pensamento_no_palco', 'diario_no_cerebro', 'modo_leve', 'aviso_pergunta_min', 'contexto_atencao', 'contexto_vermelho'];
+  const CAMPOS_GERAIS = ['pasta_trabalho', 'max_janelas', 'max_mensagens_par_10min', 'max_arquivo_mb', 'contexto', 'atualizar_sozinho', 'padrao_agente', 'padrao_modelo', 'pensamento_no_palco', 'diario_no_cerebro', 'modo_leve', 'aviso_pergunta_min', 'contexto_atencao', 'contexto_vermelho', 'limite_janela_valor', 'limite_janela_unidade', 'limite_palco_valor', 'limite_palco_unidade'];
   // o cérebro: as duas configurações (pasta e servidor) ficam guardadas, e a fonte em uso troca na hora
   rota('GET', '/api/cerebro/fonte', () => trocaCerebro.estado());
   rota('POST', '/api/cerebro/fonte', erro400(async (_, b) => trocaCerebro.trocar(String(b.fonte || ''))));
@@ -332,6 +333,17 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
     numero('aviso_pergunta_min', 0, 1440); // 0 desliga
     numero('contexto_atencao', 10_000, 2_000_000);
     numero('contexto_vermelho', 10_000, 5_000_000);
+    // limites de gasto por dia (0 desliga): em US$ (aceita centavos) ou em tokens (inteiro)
+    for (const esc of ['janela', 'palco']) {
+      const u = b[`limite_${esc}_unidade`];
+      if (u !== undefined) { exigir(u === 'usd' || u === 'tokens', 400, `limite ${esc}: a unidade é usd ou tokens`); parcial[`limite_${esc}_unidade`] = u; }
+      if (b[`limite_${esc}_valor`] !== undefined) {
+        const n = Number(b[`limite_${esc}_valor`] === '' ? 0 : b[`limite_${esc}_valor`]);
+        const unid = parcial[`limite_${esc}_unidade`] ?? cfg[`limite_${esc}_unidade`] ?? 'usd';
+        exigir(Number.isFinite(n) && n >= 0 && n <= 1e12 && (unid === 'usd' || Number.isInteger(n)), 400, `limite ${esc}: use um número maior ou igual a 0${unid === 'tokens' ? ' (inteiro)' : ''}; 0 desliga`);
+        parcial[`limite_${esc}_valor`] = unid === 'usd' ? Math.round(n * 100) / 100 : n;
+      }
+    }
     // a faixa de atenção tem de ficar abaixo da vermelha (conferido com o que já está salvo, se só um dos dois veio)
     // só quando o pedido mexe nos limites: um par estranho no config.json não pode travar quem salva outra coisa
     if (parcial.contexto_atencao !== undefined || parcial.contexto_vermelho !== undefined) exigir((parcial.contexto_atencao ?? cfg.contexto_atencao ?? 200_000) < (parcial.contexto_vermelho ?? cfg.contexto_vermelho ?? 300_000), 400, 'o limite de atenção tem de ser menor que o vermelho');
@@ -346,6 +358,7 @@ function criarRotas({ cfg, cerebro, trocaCerebro, tarefas, cenas, janelas, prove
     const cerebroValidado = b.cerebro ? trocaCerebro.validarAjuste(b.cerebro) : null;
     salvarConfig(parcial);
     for (const [k, v] of Object.entries(parcial)) cfg[k] = v;
+    try { janelas.conferirLimites?.(); } catch { /* os limites nunca travam o salvar */ }
     // o cérebro grava a pasta e o servidor juntos e, se a fonte em uso mudou, troca na hora (sem reiniciar).
     // Servidor que não responde volta como aviso (o resto ficou salvo).
     const r = b.cerebro ? await trocaCerebro.ajustar(b.cerebro, cerebroValidado) : null;

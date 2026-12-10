@@ -233,6 +233,7 @@ class Janelas {
     s.nome_modelo = this.provedores.nomeModelo(s.provedor, s.modelo);
     s.tem_conversa = ['claude', 'codex'].includes(s.provedor);
     s.uso = this.uso?.resumo(id) || null; // tokens da conversa e de hoje (o chip do cartão)
+    s.limite = this.limiteDe?.get(id) || null; // perto do limite de gasto / pausada por limite (o aviso do cartão)
     s.mcps = s.mcps ? JSON.parse(s.mcps) : null;
     return s;
   }
@@ -1070,6 +1071,7 @@ class Janelas {
   }
 
   vigiar() {
+    if (!this.limiteVistoEm || Date.now() - this.limiteVistoEm > 10_000) { this.limiteVistoEm = Date.now(); try { this.conferirLimites(); } catch { /* o limite é um extra */ } }
     for (const [id, j] of this.ativas) {
       const a = this.provedores.adaptador(j.provedor) || {};
       let cuidando = false; // a pergunta de confiança numa pasta do próprio Engram: ele mesmo responde
@@ -1113,7 +1115,7 @@ class Janelas {
   medirUso(id, j) {
     if (!this.uso || !j.conversa) return;
     this.uso.atualizar(id, j.provedor, j.conversa).then(mudou => {
-      if (mudou) this.avisar({ tipo: 'uso', sessao_id: id, uso: this.uso.resumo(id) });
+      if (mudou) { this.avisar({ tipo: 'uso', sessao_id: id, uso: this.uso.resumo(id) }); try { this.conferirLimites(); } catch { /* o limite é um extra */ } }
       const e = this.uso.sessoes.get(id);
       const outraVolta = e && !j.conversa.endsWith('.zst') && e.lido < j.conversaTam && !e.incompleto && !e.lendo;
       if (outraVolta) setTimeout(() => this.medirUso(id, j), 50);
@@ -1148,8 +1150,113 @@ class Janelas {
     if (!this.ehMaestro(id)) this.caronaContexto.set(id, `${nome} passou de ${mil} mil tokens de conversa`);
   }
 
+  // ---------------------------------------------------------------- limite de gasto por dia
+
+  /** Os limites do config: { janela, palco }, cada um { valor, unidade } ou null (desligado). */
+  limitesDeGasto() {
+    const um = esc => {
+      const valor = Number(this.cfg[`limite_${esc}_valor`]);
+      return valor > 0 ? { valor, unidade: this.cfg[`limite_${esc}_unidade`] === 'tokens' ? 'tokens' : 'usd' } : null;
+    };
+    return { janela: um('janela'), palco: um('palco') };
+  }
+
+  /**
+   * Confere o gasto de HOJE (estimado, dos registros locais) contra os limites do config. 80%: avisa a pessoa, o cartão e,
+   * de carona, o maestro (uma vez por dia e por limite). 100%: a janela fica "pausada por limite": a próxima entrega
+   * espera na fila (tentarEntregar), e o turno em curso termina sozinho: nada é interrompido. "Continuar" ou subir o
+   * limite solta. Chamada a cada leitura de uso, ao salvar os Ajustes e a cada ~10 s (virada do dia).
+   */
+  conferirLimites(agora = new Date()) {
+    if (!this.uso) return;
+    const g = this.gastoDeLimite ||= { dia: null, avisados: new Set(), liberados: new Set() };
+    this.limiteDe ||= new Map();
+    this.caronaLimite ||= new Map();
+    const { diaDe } = require('./uso');
+    const dia = diaDe(agora);
+    if (g.dia !== dia) { g.dia = dia; g.avisados.clear(); g.liberados.clear(); }
+    const L = this.limitesDeGasto();
+    const base = n => String(n || '').replace(/-antigo\d*$/i, '').toLowerCase();
+    const gasto = (L.janela || L.palco) ? this.uso.gastoDoDia(id => ({ nome: this.cerebro.sessao(id)?.nome || id, palco: this.cerebro.palcoDe(id) }), agora) : null;
+    const dinheiro = v => `≈US$ ${v.toFixed(2).replace('.', ',')}`;
+    const fmt = (v, u) => (u === 'tokens' ? `${Math.round(v).toLocaleString('pt-BR')} tokens` : dinheiro(v));
+    const novo = new Map();
+    for (const [id, j] of this.ativas) {
+      const nome = this.cerebro.sessao(id)?.nome || 'uma janela', palco = this.cerebro.palcoDe(id);
+      let pior = null;
+      for (const [esc, lim] of [['janela', L.janela], ['palco', L.palco]]) {
+        if (!lim || !gasto) continue;
+        const chave = esc === 'janela' ? `janela:${base(nome)}` : `palco:${palco}`;
+        const v = this.uso.valorDoLimite(esc === 'janela' ? gasto.janelas.get(base(nome)) : gasto.palcos.get(palco), lim.unidade);
+        if (v == null) continue;
+        const pct = v / lim.valor;
+        let nivel = pct >= 1 ? 'pausada' : pct >= 0.8 ? 'perto' : null;
+        // o limite subiu (ou o gasto caiu): se chegar de novo à faixa, avisa de novo
+        if (pct < 1) g.avisados.delete(`${dia}|${chave}|100`);
+        if (pct < 0.8) g.avisados.delete(`${dia}|${chave}|80`);
+        if (!nivel) continue;
+        if (nivel === 'pausada' && g.liberados.has(`${dia}|${chave}`)) nivel = 'perto';
+        const onde = esc === 'janela' ? `${nome} hoje` : `o palco hoje`;
+        const texto = `${nivel === 'pausada' ? 'Pausada por limite' : `Perto do limite (${Math.round(pct * 100)}%)`}: ${onde} ${fmt(v, lim.unidade)} de ${fmt(lim.valor, lim.unidade)} (estimativa)`;
+        const item = { nivel, texto, escopo: esc, chave, pct };
+        if (!pior || (nivel === 'pausada' && pior.nivel !== 'pausada') || (nivel === pior.nivel && pct > pior.pct)) pior = item;
+        // os avisos: uma vez por dia e por limite, só quando cruza (80% e, separado, 100%)
+        const marca = n => `${dia}|${chave}|${n}`;
+        const ja80 = g.avisados.has(marca(80)), ja100 = g.avisados.has(marca(100));
+        if (pct >= 1 && !ja100 && !g.liberados.has(`${dia}|${chave}`)) {
+          g.avisados.add(marca(80)); g.avisados.add(marca(100));
+          this.avisoDeLimite(esc, id, nome, palco, chave, `${esc === 'janela' ? nome : 'O palco'} chegou ao limite de gasto de hoje (${fmt(v, lim.unidade)} de ${fmt(lim.valor, lim.unidade)}, estimativa) e ${esc === 'janela' ? 'ficou pausada' : 'as janelas ficaram pausadas'}: as mensagens novas esperam na fila. O turno em curso termina. Continuar no cartão ou subir o limite nos Ajustes solta.`, true);
+        }
+        if (pct >= 0.8 && pct < 1 && !ja80) {
+          g.avisados.add(marca(80));
+          this.avisoDeLimite(esc, id, nome, palco, chave, `${esc === 'janela' ? nome : 'O palco'} está a ${Math.round(pct * 100)}% do limite de gasto de hoje (${fmt(v, lim.unidade)} de ${fmt(lim.valor, lim.unidade)}, estimativa). Em 100% as mensagens novas ficam na fila.`, false);
+        }
+      }
+      if (pior) novo.set(id, pior);
+    }
+    // quem mudou de faixa: avisa a tela; quem saiu da pausa volta a receber a fila
+    for (const [id, j] of this.ativas) {
+      const antes = this.limiteDe.get(id), agoraL = novo.get(id) || null;
+      if (JSON.stringify(antes || null) === JSON.stringify(agoraL)) continue;
+      if (agoraL) this.limiteDe.set(id, agoraL); else this.limiteDe.delete(id);
+      this.avisar({ tipo: 'limite', sessao_id: id, limite: agoraL });
+      if (antes?.nivel === 'pausada' && agoraL?.nivel !== 'pausada') this.tentarEntregar(j, 300);
+    }
+    for (const id of [...this.limiteDe.keys()]) if (!this.ativas.has(id)) this.limiteDe.delete(id);
+  }
+
+  /** O aviso de 80% / 100%: a pessoa (tela e Windows) e, de carona, o maestro do mesmo palco (uma vez por chave). */
+  avisoDeLimite(esc, id, nome, palco, chave, texto, pausa) {
+    this.avisar({ tipo: 'aviso', texto });
+    this.notificar?.({ titulo: pausa ? 'Janela pausada por limite' : 'Perto do limite de gasto', texto });
+    if (esc === 'palco' || !this.ehMaestro(id)) { // o maestro que estourou o próprio limite só avisa a pessoa
+      this.caronaLimite.set(`${chave}|${pausa}`, { palco, texto: pausa ? `aviso: ${esc === 'janela' ? nome : 'o palco'} chegou ao limite de gasto de hoje e ${esc === 'janela' ? 'está pausada (as mensagens para ela esperam na fila)' : 'as janelas estão pausadas'}.` : `aviso: ${esc === 'janela' ? nome : 'o palco'} está perto do limite de gasto de hoje (80%).` });
+    }
+  }
+
+  /** "Continuar": a janela pausada (ou o palco dela) volta a receber a fila e não pausa de novo até amanhã. */
+  continuarPausada(id) {
+    const l = this.limiteDe?.get(id);
+    if (!l || l.nivel !== 'pausada') return false;
+    this.gastoDeLimite.liberados.add(`${this.gastoDeLimite.dia}|${l.chave}`);
+    this.conferirLimites();
+    return true;
+  }
+
   /** As linhas de carona para o maestro, uma vez cada (esvazia a lista). */
   linhasDeCarona(para) {
+    return this.linhasDeCaronaContexto(para) + this.linhasDeCaronaLimite(para);
+  }
+
+  linhasDeCaronaLimite(para) {
+    if (!this.caronaLimite?.size || !this.ehMaestro(para)) return '';
+    const palco = this.cerebro.palcoDe(para), meus = [];
+    for (const [chave, c] of this.caronaLimite) if (c.palco === palco) { meus.push(c.texto); this.caronaLimite.delete(chave); }
+    if (!meus.length) return '';
+    return `\n\n(Engram · ${meus.join(' ')} O gasto é estimado. Quem libera é a pessoa; não mande mensagem só por isso.)`;
+  }
+
+  linhasDeCaronaContexto(para) {
     if (!this.caronaContexto?.size || !this.ehMaestro(para)) return '';
     // cada palco tem o seu maestro: só as janelas do mesmo palco, e só as que ainda estão abertas
     const palco = this.cerebro.palcoDe(para), meus = [];
@@ -1185,6 +1292,7 @@ class Janelas {
     const presa = this.perguntaPresa(j);
     if (presa) { d.estado = 'esperando a pessoa'; d.pergunta = presa; }
     const uso = this.uso?.resumo(id);
+    if (this.limiteDe?.get(id)?.nivel === 'pausada') d.pausada_por_limite = true; // as mensagens para ela esperam na fila
     if (uso) { d.contexto_tokens = uso.contexto; d.faixa_contexto = { ok: 'ok', atencao: 'atenção', renovar: 'renovar' }[uso.faixa]; }
     const setor = this.cerebro.setorDe(id);
     if (setor) d.setor = setor.nome;
@@ -2106,6 +2214,12 @@ class Janelas {
 
   tentarEntregar(j, espera = 0) {
     if (!j.viva || j.entregando || !j.caixa.length || !LIVRE.has(j.estado)) return;
+    // pausada por limite de gasto: só a mensagem que a PESSOA digitou passa (é ela quem decide); o resto espera na fila
+    if (this.limiteDe?.get(j.id)?.nivel === 'pausada') {
+      const i = j.caixa.findIndex(m => m[1] === PESSOA && !String(m[2]).startsWith('[Engram · aviso do próprio Engram'));
+      if (i < 0) return;
+      if (i > 0) j.caixa.unshift(...j.caixa.splice(i, 1));
+    }
     j.entregando = true;
     // a tela do CLI ainda está montando logo depois de abrir (ou de confiar na pasta): colar antes disso perde a mensagem
     const montando = Math.max(0, (j.prontaEm || 0) + MONTAR_TELA - Date.now());

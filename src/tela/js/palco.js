@@ -426,6 +426,7 @@ export class Palco {
       btnTrabalho, btnLer, btnFechar);
     c.conv = new Conversa(info.id, { cor, nome: info.nome, aoTerminal: () => this.modo(c, "terminal") });
     c.elTerm = el("div", { class: "term", hidden: true });
+    c.elLimite = el("div", { class: "faixa-limite", hidden: true });
     c.elChip = el("div", { class: "chip-tarefa", hidden: true, title: "A tarefa que o maestro delegou: abrir no Quadro" });
     c.elChip.onclick = () => { const t = this.chips.get(c.id); if (t) this.aoChip?.(t); };
     c.elAcao = el("span", { class: "acao" });
@@ -436,7 +437,7 @@ export class Palco {
     c.el = el("div", { class: "cartao", "data-id": info.id, "data-papel": info.papel || "", style: { "--cor": cor } },
       el("div", { class: "anel" }, el("i")),
       el("div", { class: "cartao-fundo" }),
-      cab, c.elChip,
+      cab, c.elLimite, c.elChip,
       el("div", { class: "corpo" }, c.conv.el, c.elTerm),
       el("div", { class: "rodape" }, c.elEstadoPe, c.elAcao, c.elUsoPe, c.elCaixa),
       ...portas, redim);
@@ -546,6 +547,24 @@ ${NOTA_CUSTO}`;
 
   pintarChips() { for (const c of this.cartoes.values()) this.pintarChip(c); }
 
+  /** O aviso de limite de gasto no cartão: âmbar perto dos 80%, vermelho com "Continuar" quando a janela está pausada. */
+  limite(id, l) {
+    const c = this.cartoes.get(id);
+    if (!c) return;
+    c.info.limite = l || null;
+    const e = c.elLimite;
+    e.hidden = !l;
+    e.className = `faixa-limite${l?.nivel === "pausada" ? " pausada" : ""}`;
+    e.replaceChildren();
+    if (!l) return;
+    e.append(el("span", { class: "texto", text: l.texto, title: "O valor em US$ é uma estimativa dos registros locais (no plano por assinatura é o equivalente em preço de API)." }));
+    if (l.nivel === "pausada") {
+      const b = el("button", { type: "button", class: "btn pequeno", text: "Continuar", title: "Volta a entregar a fila e não pausa de novo até amanhã" });
+      b.onclick = ev => { ev.stopPropagation(); b.disabled = true; api(`/api/sessoes/${id}/continuar`, { method: "POST" }).catch(() => { b.disabled = false; }); };
+      e.append(b);
+    }
+  }
+
   modo(c, modo) {
     if (c.modo === modo) return;
     c.modo = modo;
@@ -579,6 +598,7 @@ ${NOTA_CUSTO}`;
     }
     c.info = info;
     this.pintarUso(c);
+    this.limite(info.id, info.limite);
     const q = info.posicao;
     // só a retomada (o main muda a posição ao reabrir) move o cartão; e nunca logo depois de a pessoa mexer nele (o PUT pode não ter gravado)
     if (q && info.aberta && !c.viva && Date.now() > (c.posLocalAte || 0) && this.gesto?.c !== c && ["x", "y", "w", "h"].every(k => Number.isFinite(q[k])) && ["x", "y", "w", "h"].some(k => Math.abs(q[k] - c[k]) > 1)) {

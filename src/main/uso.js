@@ -263,6 +263,37 @@ class Uso {
     return saida;
   }
 
+  /**
+   * O gasto de HOJE por janela (nome sem o "-antigo": uma janela renovada soma junto) e por palco, para os limites.
+   * `quemE(id)` → { nome, palco }. Cada item: { custo, tokens, sem_preco, estimado } (o custo é estimativa dos registros locais).
+   */
+  gastoDoDia(quemE, agora = new Date()) {
+    const dia = diaDe(agora), janelas = new Map(), palcos = new Map();
+    const juntar = (mapa, chave, v) => {
+      const l = mapa.get(chave) || { ...vazio() };
+      somar(l, v); mapa.set(chave, l);
+    };
+    for (const [id, e] of this.sessoes) {
+      const v = e.dias.get(dia);
+      if (!v || !v.respostas) continue;
+      const q = quemE(id) || {};
+      juntar(janelas, String(q.nome || id).replace(/-antigo\d*$/i, '').toLowerCase(), v);
+      juntar(palcos, q.palco ?? 1, v);
+    }
+    for (const m of [janelas, palcos]) for (const l of m.values()) l.tokens = l.entrada + l.cache_lida + l.cache_escrita + l.saida;
+    return { dia, janelas, palcos };
+  }
+
+  /**
+   * O valor que o limite compara: 'usd' = custo estimado (null quando o plano não tem preço, como o Codex: aí só
+   * vale limite em tokens); 'tokens' = tudo que a janela leu e escreveu.
+   */
+  valorDoLimite(gasto, unidade) {
+    if (!gasto) return null;
+    if (unidade === 'tokens') return gasto.tokens;
+    return gasto.custo > 0 || !gasto.sem_preco ? gasto.custo : null;
+  }
+
   /** Hoje, somando todas as janelas acompanhadas (o rodapé do painel). */
   hoje(dia = diaDe(new Date())) {
     const t = vazio();
@@ -271,4 +302,4 @@ class Uso {
   }
 }
 
-module.exports = { Uso, PRECOS, familiaVersao, precoDaFamilia };
+module.exports = { Uso, PRECOS, familiaVersao, precoDaFamilia, diaDe };

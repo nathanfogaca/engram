@@ -172,6 +172,11 @@ export class PainelGeral {
     const maxJ = num(c.max_janelas, 1, 64), maxM = num(c.max_mensagens_par_10min, 5, 300), maxA = num(c.max_arquivo_mb, 1, 2000);
     const avisoMin = num(c.aviso_pergunta_min ?? 10, 0, 1440), ctxAtencao = num(c.contexto_atencao ?? 200000, 10000, 2000000), ctxVermelho = num(c.contexto_vermelho ?? 300000, 10000, 5000000);
     ctxAtencao.step = ctxVermelho.step = 10000;
+    // limites de gasto por dia (desligados por padrão): em US$ ou em tokens; o valor em US$ é estimativa dos registros locais
+    const limVal = v => el("input", { type: "number", min: 0, step: "any", value: v > 0 ? v : "", placeholder: "desligado" });
+    const limUni = u => { const s = el("select", {}, el("option", { value: "usd", text: "US$ (estimado)" }), el("option", { value: "tokens", text: "tokens" })); s.value = u === "tokens" ? "tokens" : "usd"; return s; };
+    const limJanVal = limVal(c.limite_janela_valor), limJanUni = limUni(c.limite_janela_unidade), limPalVal = limVal(c.limite_palco_valor), limPalUni = limUni(c.limite_palco_unidade);
+    const campoLimite = (rotulo, v, u, dica) => el("label", { class: "aj-campo" }, el("span", { text: rotulo }), el("div", { class: "linha" }, v, u), el("small", { class: "aj-dica", text: dica }));
     // o Ajustes é um <dialog> modal: um avisar() sairia por trás dele. Os erros ficam aqui, ao lado do botão Salvar.
     const msgSalvar = el("small", { class: "aj-dica", style: { display: "none", color: "#ff8a9a" } });
     const dizerErro = (texto, cor = "#ff8a9a") => { msgSalvar.textContent = texto || ""; msgSalvar.style.color = cor; msgSalvar.style.display = texto ? "inline" : "none"; };
@@ -187,6 +192,11 @@ export class PainelGeral {
       if (am < 0 || am > 1440) return dizerErro("Aviso de pergunta parada: de 0 a 1440 minutos (0 desliga).");
       if (ca < 10000 || cv < 10000) return dizerErro("Os limites de conversa começam em 10.000 tokens.");
       if (ca >= cv) return dizerErro("O limite de atenção tem de ser menor que o vermelho.");
+      for (const [v, u, nome] of [[limJanVal, limJanUni, "por janela"], [limPalVal, limPalUni, "do palco"]]) {
+        const n = v.value === "" ? 0 : Number(v.value);
+        if (!Number.isFinite(n) || n < 0) return dizerErro(`Limite de gasto ${nome}: use um número maior ou igual a 0 (vazio ou 0 desliga).`);
+        if (u.value === "tokens" && !Number.isInteger(n)) return dizerErro(`Limite de gasto ${nome}: em tokens, use um número inteiro.`);
+      }
       // o valor da variável do token vai para o servidor: endereço ou variável novos pedem confirmação
       const url = cerUrl.value.trim(), token = cerToken.value.trim();
       if (url && token && (url !== (c.cerebro.url || "") || token !== (c.cerebro.token_env || ""))) {
@@ -197,6 +207,7 @@ export class PainelGeral {
       const corpo = {
         pasta_trabalho: pasta.value, max_janelas: maxJ.value, max_mensagens_par_10min: maxM.value, max_arquivo_mb: maxA.value,
         aviso_pergunta_min: avisoMin.value, contexto_atencao: ctxAtencao.value, contexto_vermelho: ctxVermelho.value,
+        limite_janela_valor: limJanVal.value === "" ? 0 : limJanVal.value, limite_janela_unidade: limJanUni.value, limite_palco_valor: limPalVal.value === "" ? 0 : limPalVal.value, limite_palco_unidade: limPalUni.value,
         contexto: contexto.value, atualizar_sozinho: atualizar, pensamento_no_palco: pensamento, diario_no_cerebro: diario, modo_leve: leve,
         // as duas configurações vão juntas: salvar uma não apaga a outra
         cerebro: { pasta: cerPasta.value, url: cerUrl.value, token_env: cerToken.value, ca: cerCa.value, pasta_remota: cerRemota.value, servidor: cerServidor.value },
@@ -225,6 +236,11 @@ export class PainelGeral {
           campo("Pergunta parada: avisar após (min)", avisoMin, "Janela presa numa pergunta do terminal com mensagem na fila avisa você depois deste tempo. 0 desliga. Vale já para as próximas verificações."),
           campo("Conversa grande: atenção (tokens)", ctxAtencao, "O chip do cartão fica âmbar acima disto. Padrão 200.000. Vale na próxima medição, sem reiniciar."),
           campo("Conversa grande: vermelho (tokens)", ctxVermelho, "Fica vermelho e avisa você (e, de carona, o maestro) acima disto. Padrão 300.000; uma vez por janela até o Engram reiniciar."))),
+      el("section", { class: "aj-grupo" }, el("h3", { text: "Limite de gasto por dia" }),
+        el("div", { class: "aj-campos" },
+          campoLimite("Por janela", limJanVal, limJanUni, "Em 80% avisa você e, de carona, o maestro; em 100% a janela fica pausada: as mensagens novas esperam na fila (o que você digitar passa) até você clicar Continuar ou subir o limite. Nunca interrompe um turno em curso. Vazio ou 0 desliga."),
+          campoLimite("Do palco inteiro", limPalVal, limPalUni, "A soma de todas as janelas do palco, no dia do calendário local. Uma janela renovada (-antigo) soma junto.")),
+        el("small", { class: "aj-dica", text: "O valor em US$ é uma estimativa feita dos registros locais; no plano por assinatura (Claude, Codex) é só o equivalente em preço de API, não o que sai do seu bolso. O Codex não tem preço aqui: para ele o limite só vale em tokens." })),
       el("section", { class: "aj-grupo" }, el("h3", { text: "Palco" }),
         el("label", { class: "aj-opcao" }, (() => { const i = el("input", { type: "checkbox", checked: pensamento, onchange: e => { pensamento = e.target.checked; } }); return el("span", { class: "chave" }, i, el("span")); })(),
           el("span", {}, "Mostrar o código sendo escrito em cima do cartão ", el("small", { text: "(a bolha some sozinha; clicar nela abre o Visualizar trabalho)" }))),
