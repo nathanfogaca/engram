@@ -26,6 +26,12 @@ const CORES = /^#[0-9a-f]{6}$/i;
 const pausa = ms => new Promise(r => setTimeout(r, ms));
 const PESSOA = 'pessoa';
 const MAX_PROMPT = 4000;
+/**
+ * O prompt inicial vai ao terminal como mensagem da pessoa, sem cabeçalho. Se começasse com "/", seria digitado como
+ * comando do CLI (/clear, /mcp…); com "!", o Claude Code, o Codex e o OpenCode rodam no shell, sem pedir permissão.
+ * Um prefixo tira os dois casos (o texto salvo na cena não muda).
+ */
+const promptSeguro = p => (/^\s*[/!]/.test(p) ? `Prompt inicial: ${p.trim()}` : p);
 
 // ---------------------------------------------------------------- cenas prontas (templates de fábrica)
 
@@ -327,7 +333,7 @@ class Cenas {
     if (this.recriando) throw new Error('já estou recriando uma cena: espere terminar');
     const deFora = c.origem === 'importada';
     if (deFora && this.instrucoes(c.dados).length && !confirmado) {
-      const e = new Error('esta cena veio de outra pessoa e traz instruções de setor ou de automação escritas por ela: leia e confirme antes de recriar');
+      const e = new Error('esta cena veio de outra pessoa e traz instruções escritas por ela (de setor, de automação ou o prompt inicial dos agentes): leia e confirme antes de recriar');
       e.status = 409;
       throw e;
     }
@@ -359,6 +365,7 @@ class Cenas {
     const mapa = new Map();
     let falha = null;
     let abertosAgora = 0;
+    let automacoesCriadas = 0;
     try {
       this.avisar({ tipo: 'cena', acao: 'recriando', id, palco: destino, nome: c.nome, total: aAbrir.length });
       for (const s of d.setores) {
@@ -372,7 +379,7 @@ class Cenas {
         try {
           const posicao = a.x !== undefined ? { x: a.x + dx, y: a.y + dy, w: a.w, h: a.h } : null;
           // o prompt inicial entra como a primeira mensagem da pessoa (fica na fila até o agente ficar pronto)
-          const tarefa = prompts && a.prompt ? [PESSOA, a.prompt] : null;
+          const tarefa = prompts && a.prompt ? [PESSOA, promptSeguro(a.prompt)] : null;
           const info = await this.janelas.abrir({ nome: a.nome, modelo: a.modelo, papel: a.papel, provedor: a.provedor, posicao, palco: destino, tarefa });
           mapa.set(a.ref, info.id);
           abertosAgora++;
@@ -398,6 +405,7 @@ class Cenas {
           // automação de cena de fora nasce só no botão, com aviso e sem gravar no cérebro: ninguém roda sem ler
           const seguro = deFora ? { manual: true, aviso: true, nota_no_cerebro: false } : {};
           this.automacoes.criar({ ...a, ...seguro, nome, alvo: a.alvo ? mapa.get(a.alvo) || null : null, x: a.x + dx, y: a.y + dy, palco: destino });
+          automacoesCriadas++;
         } catch (e) { erros.push(`automação ${a.nome}: ${e.message}`); }
       }
       for (const p of d.postits) this.automacoes.postitSalvar({ ...p, x: p.x + dx, y: p.y + dy, palco: destino });
@@ -407,7 +415,7 @@ class Cenas {
     } finally {
       this.recriando = false;
     }
-    const r = { palco: destino, abertos: [...mapa.values()].filter(v => v !== maestroAqui).length, maestro_reaproveitado: !!(maestroAqui && d.cartoes.some(a => a.papel === 'maestro')), erros, completa: !falha };
+    const r = { automacoes: automacoesCriadas, automacoes_ativas: automacoesCriadas > 0 && !deFora, palco: destino, abertos: [...mapa.values()].filter(v => v !== maestroAqui).length, maestro_reaproveitado: !!(maestroAqui && d.cartoes.some(a => a.papel === 'maestro')), erros, completa: !falha };
     if (deFora && d.automacoes.length) r.aviso = 'as automações desta cena vieram de fora: nasceram só no botão (leia a orientação de cada uma antes de rodar)';
     if (prompts && r.maestro_reaproveitado && d.cartoes.some(a => a.papel === 'maestro' && a.prompt)) r.maestro_sem_prompt = true; // o maestro de agora não recebe o prompt da cena
     this.avisar({ tipo: 'cena', acao: 'recriada', id, ...r });
@@ -442,6 +450,9 @@ class Cenas {
     if (r.maestro_reaproveitado) partes.push('O maestro do template é você: as ligações dele vieram para a sua janela.');
     if (r.maestro_sem_prompt) partes.push('O prompt do maestro do template não foi mandado a você.');
     if (prompts && c.resumo.prompts) partes.push('Cada agente novo recebe o prompt inicial dele ao ficar pronto.');
+    if (r.automacoes) partes.push(r.automacoes_ativas
+      ? `${r.automacoes} automaç${r.automacoes === 1 ? 'ão criada e ativa' : 'ões criadas e ativas'}: elas rodam no horário. Avise a pessoa.`
+      : `${r.automacoes} automaç${r.automacoes === 1 ? 'ão criada' : 'ões criadas'}, só no botão.`);
     if (r.erros.length) partes.push(`Problemas: ${r.erros.join('; ')}.`);
     if (r.aviso) partes.push(`Atenção: ${r.aviso}.`);
     return partes.join(' ');
