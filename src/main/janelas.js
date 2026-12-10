@@ -174,6 +174,7 @@ class Janelas {
   /**
    * Token que só vale para esta janela (e só enquanto ela está aberta: servidor-local confere). Vai para o
    * arquivo de MCPs do Antigravity, que não lê variável de ambiente; o token do Engram nunca vai para disco.
+   * Enquanto a janela está aberta, quem ler esse arquivo age COMO ela (com as ferramentas de maestro, se for).
    * Derivado do token do Engram: continua valendo se o Engram reiniciar com a janela aberta no motor.
    */
   tokenDaJanela(id) {
@@ -189,7 +190,9 @@ class Janelas {
       const s = this.cerebro.sessao(sessao);
       let escolhidos = null;
       try { escolhidos = s?.mcps ? JSON.parse(s.mcps) : null; } catch { /* todos os ativos */ }
-      this.pontes.set(sessao, this.mcps.paraJanela(j.provedor, escolhidos).catch(() => []));
+      // só o sucesso fica guardado: se o cofre falhar uma vez, o próximo pedido tenta de novo
+      const p = this.mcps.paraJanela(j.provedor, escolhidos).catch(() => { if (this.pontes?.get(sessao) === p) this.pontes.delete(sessao); return []; });
+      this.pontes.set(sessao, p);
     }
     const lista = await this.pontes.get(sessao);
     const m = lista.find(x => x.id === mcpId && x.tipo === 'http');
@@ -208,7 +211,7 @@ class Janelas {
     try { nomes = fs.readdirSync(this.caminhos.janelas); } catch { return; }
     for (const n of nomes) {
       const m = /^(.+)\.antigravity$/.exec(n);
-      if (m && !this.ativas.has(m[1])) this.limparPastaDaJanela(m[1]);
+      if (m && !this.ativas.has(m[1]) && !this.abrindo?.has(m[1])) this.limparPastaDaJanela(m[1]);
     }
   }
 
@@ -337,6 +340,7 @@ class Janelas {
     // MCPs da janela: os que a pessoa escolheu ao abrir (guardados para quando ela for reaberta) ou todos os ativos
     let escolhidos = mcps === undefined ? (anterior?.mcps ? JSON.parse(anterior.mcps) : null) : Array.isArray(mcps) ? mcps.map(String) : null;
     const listaMcps = this.mcps ? await this.mcps.paraJanela(provedor, escolhidos) : [];
+    (this.abrindo ||= new Set()).add(id); // a pasta dela já existe, mas ainda não está em ativas: a limpeza não mexe
     const montado = adaptador.montar({
       id, nome, modelo, prompt, arqPrompt, retomar: continuar, externo: anterior?.externo || null, sessaoClaude,
       pastas: [pastaArquivos, ...this.pastasDoCerebro()],
@@ -353,7 +357,7 @@ class Janelas {
     env.NO_PROXY = [...new Set([...semProxy, '127.0.0.1', 'localhost'])].join(',');
     Object.assign(env, montado.env, { ENGRAM_URL: `http://127.0.0.1:${this.cfg.porta}`, ENGRAM_TOKEN: this.token, ENGRAM_SESSAO: id });
 
-    await this.motor.pedir('abrir', { id, argv, cwd, env, linhas: 28, colunas: 100 });
+    try { await this.motor.pedir('abrir', { id, argv, cwd, env, linhas: 28, colunas: 100 }); } finally { this.abrindo.delete(id); } // sem await até o ativas.set
     const j = new Janela(id, this.motor, provedor);
     j.arquivosAssinatura = this.arquivos.assinatura(id);
     j.pasta = cwd;
