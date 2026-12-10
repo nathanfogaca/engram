@@ -82,7 +82,7 @@
 .opc .tag-op { margin-left: auto; font-size: 10px; color: var(--apagado); align-self: center; white-space: nowrap; }
 .nunca { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; color: #ffeec2; background: rgb(255 200 87 / .08); border: 1px solid rgb(255 200 87 / .4); box-shadow: 0 0 26px -8px rgb(255 200 87 / .5); }
 .nunca .ic { flex: none; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: rgb(255 200 87 / .2); color: var(--ambar); font-weight: 800; font-size: 13px; }
-.cu-dialogo .rodape { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.cu-dialogo .cu-rodape { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .json { font: 11px/1.5 var(--mono); color: #aab4c8; padding: 11px 13px; border-radius: 12px; background: rgb(0 0 0 / .4); border: 1px solid var(--borda); max-height: 260px; overflow: auto; white-space: pre; }
 .json .k { color: #8fb6ff; } .json .s { color: #9be8c0; } .json .n { color: #ffb86b; }
 .solta { display: grid; place-items: center; height: 120px; border-radius: 14px; border: 1.5px dashed rgb(var(--acento1) / .5); color: var(--discreto); text-align: center; background: rgb(var(--acento1) / .05); cursor: pointer; animation: cu-respira 2.6s ease-in-out infinite; outline: none; }
@@ -161,8 +161,8 @@
 .uso-total .estimado { padding: 1px 8px; border-radius: 999px; font-size: 10.5px; color: #ffe9b0; background: rgb(255 200 87 / .12); border: 1px solid rgb(255 200 87 / .35); }
 
 /* diálogo alto (cena de fora, com instruções): o rodapé com os botões fica sempre à vista */
-/* height/overflow/borda: desfaz o .rodape dos cartões (app.css), que espremia os botões contra a borda de baixo */
-.cu-dialogo .rodape { position: sticky; bottom: -20px; height: auto; overflow: visible; border-top: 0; margin: 16px -22px -20px; padding: 12px 22px 16px; background: linear-gradient(180deg, transparent, rgb(var(--superficie) / .98) 35%); }
+/* classe própria (não .rodape): o .rodape dos cartões (app.css e os temas) espremia os botões contra a borda de baixo */
+.cu-dialogo .cu-rodape { position: sticky; bottom: -20px; margin: 16px -22px -20px; padding: 12px 22px 16px; background: linear-gradient(180deg, transparent, rgb(var(--superficie) / .98) 35%); }
 
 /* templates: as cenas prontas, o prompt inicial e o "novo palco a partir de template" */
 .cena h3 .origem.pronta { color: #c9f7ff; background: rgb(56 214 245 / .14); border-color: rgb(56 214 245 / .45); }
