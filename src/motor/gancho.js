@@ -1,8 +1,13 @@
 // Gancho dos agentes: o CLI chama este script a cada evento (início, pedido, ferramenta, fim de turno)
 // com um JSON na entrada. Ele manda um resumo curto para o Engram, que desenha o estado e as linhas.
 // O Codex chama o mesmo script pelo "notify", com o JSON como último argumento (fim de turno).
-// Regras: nunca falha (sai sempre com 0) e nunca manda conteúdo, só o alvo. A única saída é a de barrar
-// (PreToolUse do Claude Code) quando o Engram pede: ferramenta mexendo num arquivo com segredo da pessoa.
+// Regras: nunca falha (sai sempre com 0) e nunca manda conteúdo, só o alvo. A única saída com efeito é a de barrar
+// quando o Engram pede (ferramenta mexendo num arquivo com segredo da pessoa), no PreToolUse do Claude Code e
+// do Antigravity.
+// O Antigravity (agy) exige uma resposta JSON em todo evento, e no PreToolUse ela precisa de "decision": sem ela,
+// o agy nega a ferramenta ("tool call denied by pre-tool hook"). O gancho responde "ask", que segue a política de
+// permissão do próprio agy, igual a não ter gancho (as regras, o "sempre permitir" e a pergunta à pessoa), e
+// "deny" quando o Engram barra. Nunca "allow", que passaria por cima das permissões do agy.
 
 const http = require('node:http');
 
@@ -31,9 +36,19 @@ function curto(entrada) {
 
 const { ENGRAM_URL: url, ENGRAM_TOKEN: token, ENGRAM_SESSAO: sessao } = process.env;
 
-// barrar = true só no PreToolUse do Claude Code: se o Engram responder "negar" (arquivo com segredo que a
-// pessoa preencheu), a ferramenta não roda e o agente lê o motivo. Qualquer erro aqui deixa passar.
-function mandar(corpo, barrar = false) {
+// O que o CLI espera ler antes de o gancho sair (a decisão do PreToolUse do Antigravity). Toda saída passa por
+// sair(), para que a resposta vá mesmo quando o Engram não responde, dá erro ou demora.
+let paraOCli = null;
+function sair() {
+  if (paraOCli === null) process.exit(0);
+  const r = paraOCli;
+  paraOCli = null;
+  try { process.stdout.write(r, () => process.exit(0)); } catch { process.exit(0); }
+}
+
+// barrar: 'claude' ou 'antigravity', só no PreToolUse. Se o Engram responder "negar" (arquivo com segredo que a
+// pessoa preencheu), a ferramenta não roda e o agente lê o motivo. Qualquer erro aqui deixa a decisão com o CLI.
+function mandar(corpo, barrar = null) {
   try {
     corpo = JSON.stringify(corpo);
     const req = http.request(`${url.replace(/\/$/, '')}/eventos`, {
@@ -46,16 +61,19 @@ function mandar(corpo, barrar = false) {
       res.on('end', () => {
         let negar = null;
         if (barrar) try { negar = JSON.parse(resposta).negar || null; } catch { /* deixa passar */ }
-        if (!negar) process.exit(0);
-        const saida = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: String(negar).slice(0, 1000) } };
-        try { process.stdout.write(JSON.stringify(saida) + '\n', () => process.exit(0)); } catch { process.exit(0); }
+        if (negar) {
+          const motivo = String(negar).slice(0, 1000);
+          paraOCli = JSON.stringify(barrar === 'antigravity' ? { decision: 'deny', reason: motivo }
+            : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: motivo } }) + '\n';
+        }
+        sair();
       });
     });
-    req.on('error', () => process.exit(0));
-    req.on('timeout', () => { req.destroy(); process.exit(0); });
+    req.on('error', sair);
+    req.on('timeout', () => { req.destroy(); sair(); });
     req.end(corpo);
   } catch {
-    process.exit(0);
+    sair();
   }
 }
 
@@ -75,10 +93,11 @@ if (process.argv.length > 2 && ultimo.trim().startsWith('{')) {
     let d = {};
     try { if (bruto.trim()) d = JSON.parse(bruto); } catch { process.exit(0); }
     if (!d || typeof d !== 'object') process.exit(0);
-    if (d.hookEventName) {
+    if (d.hookEventName === 'PreToolUse') paraOCli = '{"decision":"ask"}\n'; // Antigravity: sai em qualquer caminho
+    else if (d.hookEventName) {
       try { process.stdout.write('{}\n'); } catch { /* segue */ }
     }
-    if (!url || !token || !sessao) process.exit(0);
+    if (!url || !token || !sessao) sair();
     const argEv = process.argv[2] && !process.argv[2].trim().startsWith('{') ? process.argv[2].trim() : '';
     const evento = argEv || d.hook_event_name || (d.hookEventName === 'PreInvocation' ? 'UserPromptSubmit' : d.hookEventName) || '';
     const ferramenta = d.tool_name || d.toolCall?.name || null;
@@ -88,7 +107,7 @@ if (process.argv.length > 2 && ultimo.trim().startsWith('{')) {
     mandar({
       sessao, evento, ferramenta, entrada: curto(entradaBruta), ...(externo ? { externo } : {}),
       mensagem: String(d.message || '').slice(0, 300), tipo_aviso: String(d.notification_type || '').slice(0, 60),
-    }, evento === 'PreToolUse' && d.hook_event_name === 'PreToolUse' && !d.hookEventName);
+    }, d.hookEventName === 'PreToolUse' ? 'antigravity' : d.hook_event_name === 'PreToolUse' ? 'claude' : null);
   });
 }
-setTimeout(() => process.exit(0), 4000);
+setTimeout(sair, 4000); // o agy espera até 5 s (timeout do hooks.json): a resposta sai antes
