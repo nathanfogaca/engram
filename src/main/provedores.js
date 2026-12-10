@@ -8,6 +8,15 @@ const path = require('node:path');
 const { execFile, execFileSync } = require('node:child_process');
 const { CatalogoModelos } = require('./modelos');
 
+// A lista "allow" que a pessoa gravou no settings.json do Antigravity (só leitura; vazia se não houver ou não der para ler)
+function allowDoAgy() {
+  try {
+    const bruto = fs.readFileSync(path.join(os.homedir(), '.gemini', 'antigravity-cli', 'settings.json'), 'utf8').replace(/^\uFEFF/, '');
+    const allow = JSON.parse(bruto)?.permissions?.allow;
+    return Array.isArray(allow) ? allow.filter(r => typeof r === 'string' && r) : [];
+  } catch { return []; }
+}
+
 const CASA = os.homedir();
 const LOCAL = process.env.LOCALAPPDATA || path.join(CASA, 'AppData', 'Local');
 const toml = s => JSON.stringify(String(s)); // string TOML básica (os escapes do JSON valem em TOML)
@@ -240,10 +249,18 @@ const ADAPTADORES = {
         try { fs.cpSync(c.pluginSkillsAntigravity, path.join(dirPlugin, 'skills'), { recursive: true }); } catch { /* segue */ }
       }
 
+      // O MCP do próprio Engram roda sem pergunta, como no Codex (approve); os outros MCPs e as ferramentas seguem a
+      // política do agy. Vai só nesta sessão (--settings não grava nada na configuração do agy). O --settings troca a
+      // lista "allow" do settings.json da pessoa durante a sessão (medido no agy 1.5.28), então a lista dela vai junto;
+      // as listas "deny" e "ask" dela continuam valendo, e um deny dela vence este allow.
+      const sessao = path.join(dir, 'sessao-agy.json');
+      fs.writeFileSync(sessao, JSON.stringify({ permissions: { allow: [...new Set([...allowDoAgy(), 'mcp(engram_engram/*)'])] } }, null, 2), 'utf8');
+
       const argv = [];
       if (c.retomar && c.externo) argv.push('--conversation', c.externo);
       if (c.modelo) argv.push('--model', c.modelo);
       for (const p of [dir, ...c.pastas]) argv.push('--add-dir', p);
+      argv.push('--settings', sessao);
       return { argv, env: { ...env, ...(c.chave ? { GEMINI_API_KEY: c.chave } : {}) } };
     },
   },
