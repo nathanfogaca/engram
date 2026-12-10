@@ -16,8 +16,9 @@ const VEM = ['content-type', 'mcp-session-id', 'mcp-protocol-version', 'cache-co
 function criarServidorLocal({ cfg, token, janelas, mcp, registrar }) {
   const hosts = new Set([`127.0.0.1:${cfg.porta}`, `localhost:${cfg.porta}`]);
   /**
-   * O token do Engram vale para tudo. O token de uma janela (o do Antigravity, que fica no arquivo de MCPs dela)
-   * só vale para a própria sessão, e só enquanto ela está aberta: não serve para /eventos nem para outra janela.
+   * O token do Engram vale para tudo (as janelas abertas antes da 0.9.4 ainda o têm). O token de uma janela
+   * (o ENGRAM_TOKEN dela) só vale para a própria sessão, e só enquanto ela está aberta: em /mcp, a do
+   * X-Engram-Sessao; em /eventos, a do corpo; na ponte, a do caminho. Nunca age como outra janela.
    */
   const autenticado = (req, sessao = null) => {
     const dado = req.headers['x-engram-token'];
@@ -43,8 +44,10 @@ function criarServidorLocal({ cfg, token, janelas, mcp, registrar }) {
         if (!res.headersSent) responder(res, 502, { erro: 'o MCP não respondeu' }); else res.destroy();
       });
     }
+    // /eventos: a sessão vem no corpo (o gancho manda), então o token da janela é conferido depois de ler
     const sessaoPedida = req.url === '/mcp' ? String(req.headers['x-engram-sessao'] || '') : null;
-    if (!autenticado(req, sessaoPedida)) return responder(res, 401, { erro: 'sem token' });
+    if (req.url !== '/eventos' && !autenticado(req, sessaoPedida)) return responder(res, 401, { erro: 'sem token' });
+    if (req.url === '/eventos' && !req.headers['x-engram-token']) return responder(res, 401, { erro: 'sem token' });
     if (req.method === 'GET' && req.url === '/mcp') { res.writeHead(405, { Allow: 'POST' }); return res.end(); }
     if (req.method !== 'POST' || !['/mcp', '/eventos'].includes(req.url)) return responder(res, 404, { erro: 'não existe' });
     let bruto = '';
@@ -54,6 +57,7 @@ function criarServidorLocal({ cfg, token, janelas, mcp, registrar }) {
       let corpo;
       try { corpo = JSON.parse(bruto || '{}'); } catch { return responder(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON inválido' } }); }
       if (req.url === '/eventos') {
+        if (!autenticado(req, typeof corpo?.sessao === 'string' ? corpo.sessao : null)) return responder(res, 401, { erro: 'sem token' });
         let r = null;
         try { r = janelas.evento(corpo); } catch (e) { registrar(`evento: ${e.message}`); }
         return responder(res, 200, r?.negar ? { ok: true, negar: r.negar } : { ok: true }); // negar: o gancho barra a ferramenta
