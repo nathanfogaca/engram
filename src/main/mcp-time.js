@@ -201,4 +201,10 @@ async function tratar(janelas, sessao, m) {
   return { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: `método desconhecido: ${m.method}` } };
 }
 
-module.exports = { tratar, ferramentas, fluxoDoPedido };
+// Os nomes das ferramentas (só as descrições dependem da pessoa e do palco). O Antigravity usa para carregá-las de saída.
+// Sem os nomes (um erro aqui), a janela abre do mesmo jeito: só sem o eager.
+function nomesDasFerramentas() {
+  try { return ferramentas({ cfg: { papeis: {} }, provedores: { resumo: () => [] } }).map(f => f.name); } catch { return []; }
+}
+
+module.exports = { tratar, ferramentas, fluxoDoPedido, nomesDasFerramentas };
