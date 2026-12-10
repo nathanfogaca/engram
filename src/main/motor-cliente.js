@@ -40,9 +40,11 @@ function runtimeDoMotor() {
 class MotorErro extends Error {}
 
 class MotorCliente {
-  constructor(cfg, token, { aoSaida, aoFim, aoCair, dados }) {
+  /** tokens: { atual, antigo }. O motor novo nasce com o atual; o antigo só para um motor de antes da 0.9.4. */
+  constructor(cfg, tokens, { aoSaida, aoFim, aoCair, dados }) {
     this.cfg = cfg;
-    this.token = token;
+    this.tokens = typeof tokens === 'string' ? { atual: tokens, antigo: null } : tokens;
+    this.token = this.tokens.atual;
     this.aoSaida = aoSaida;
     this.aoFim = aoFim;
     this.aoCair = aoCair;
@@ -65,6 +67,7 @@ class MotorCliente {
   }
 
   async conectar() {
+    const candidatos = [this.tokens.atual, this.tokens.antigo].filter(Boolean);
     for (let i = 0; i < 60; i++) {
       let s;
       try { s = await this.tentar(); } catch {
@@ -72,13 +75,48 @@ class MotorCliente {
         await new Promise(r => setTimeout(r, 250));
         continue;
       }
-      s.setEncoding('utf8');
-      s.write(JSON.stringify({ token: this.token }) + '\n');
+      // o motor fecha a conexão em silêncio se o token não bate: confere com um "versao" antes de seguir
+      let r = await this.autenticar(s, candidatos[0]);
+      for (const outro of candidatos.slice(1)) {
+        if (r) break;
+        try { s = await this.tentar(); } catch { break; }
+        r = await this.autenticar(s, outro);
+      }
+      if (!r) throw new MotorErro('o motor desta porta não aceitou o token do Engram (veja motor.log)');
       this.sock = s;
-      this.ler(s);
+      this.ler(s, r.resto);
       return;
     }
     throw new MotorErro('o motor não subiu (veja motor.log)');
+  }
+
+  /** Manda o token e um "versao"; devolve { resto } (o que chegou depois da resposta) ou null se recusou. */
+  autenticar(s, token) {
+    s.setEncoding('utf8');
+    return new Promise(resolve => {
+      let buffer = '';
+      const fim = r => { clearTimeout(prazo); s.removeListener('data', dados); s.removeListener('close', fechou); s.removeListener('error', fechou); resolve(r); };
+      const fechou = () => fim(null);
+      const prazo = setTimeout(() => { s.destroy(); fim(null); }, 5000);
+      const dados = pedaco => {
+        buffer += pedaco;
+        let i;
+        while ((i = buffer.indexOf('\n')) >= 0) {
+          const linha = buffer.slice(0, i);
+          buffer = buffer.slice(i + 1);
+          let m = null;
+          try { m = JSON.parse(linha); } catch { /* segue */ }
+          if (m?.ev === 'versao' && m.ref === 0) return fim({ resto: buffer });
+          // saída de terminal que chegou antes da resposta: entrega como sempre
+          if (m?.ev === 'saida') this.aoSaida(m.id, m.dados);
+          else if (m?.ev === 'fim') this.aoFim(m.id, Number.isInteger(m.codigo) ? m.codigo : null);
+        }
+      };
+      s.on('data', dados);
+      s.once('close', fechou);
+      s.once('error', fechou);
+      s.write(`${JSON.stringify({ token })}\n${JSON.stringify({ op: 'versao', ref: 0 })}\n`);
+    });
   }
 
   subir() {
@@ -102,9 +140,9 @@ class MotorCliente {
     filho.unref();
   }
 
-  ler(s) {
+  ler(s, inicio = '') {
     let buffer = '';
-    s.on('data', pedaco => {
+    const chegou = pedaco => {
       buffer += pedaco;
       let i;
       while ((i = buffer.indexOf('\n')) >= 0) {
@@ -112,6 +150,7 @@ class MotorCliente {
         buffer = buffer.slice(i + 1);
         let m;
         try { m = JSON.parse(linha); } catch { continue; }
+        if (!m || typeof m !== 'object') continue;
         if (m.ev === 'saida') this.aoSaida(m.id, m.dados);
         else if (m.ev === 'fim') this.aoFim(m.id, Number.isInteger(m.codigo) ? m.codigo : null); // motor antigo não manda o código
         else {
@@ -119,7 +158,9 @@ class MotorCliente {
           if (p) { this.esperando.delete(m.ref); m.ev === 'erro' ? p.reject(new MotorErro(m.erro)) : p.resolve(m); }
         }
       }
-    });
+    };
+    s.on('data', chegou);
+    if (inicio) chegou(inicio);
     const caiu = () => {
       if (this.sock !== s) return;
       this.sock = null;

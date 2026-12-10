@@ -50,7 +50,12 @@ const ESPERA_QUEDA = 5000, JUNTAS_MS = 3000;
 const COLAR_INICIO = '\x1b[200~', COLAR_FIM = '\x1b[201~';
 const VARIAVEIS_FORA = new Set(['CLAUDECODE', 'CLAUDE_PID', 'CLAUDE_EFFORT', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_ENTRYPOINT',
   'CLAUDE_CODE_EXECPATH', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_CODE_SESSION_ATTENDED',
-  'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_SSE_PORT', 'ELECTRON_RUN_AS_NODE', 'ELECTRON_NO_ATTACH_CONSOLE']);
+  'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_SSE_PORT', 'ELECTRON_RUN_AS_NODE', 'ELECTRON_NO_ATTACH_CONSOLE',
+  // o que é do Engram não vaza de um ambiente para outro (o Engram aberto de dentro de uma janela, por exemplo)
+  'ENGRAM_TOKEN', 'ENGRAM_SESSAO', 'ENGRAM_URL', 'ENGRAM_MOTOR_TOKEN', 'ENGRAM_MOTOR_PORTA']);
+
+/** Token do motor: derivado do token do Engram, com outro rótulo que o das janelas ("janela:<id>"). */
+const tokenDoMotor = token => crypto.createHmac('sha256', String(token)).update('motor').digest('hex');
 
 class Janela {
   constructor(id, motor, provedor = 'claude') {
@@ -105,7 +110,9 @@ class Janelas {
     this.arquivos = new Arquivos(caminhos.arquivos);
     fs.mkdirSync(caminhos.janelas, { recursive: true });
     this.arquivoGanchos = path.join(caminhos.dados, 'ganchos.json');
-    this.motor = new MotorCliente(cfg, token, {
+    // o motor tem token próprio (derivado: continua o mesmo quando o app reinicia e o motor segue de pé).
+    // O token antigo (o do Engram) só serve para falar com um motor que já rodava antes da 0.9.4.
+    this.motor = new MotorCliente(cfg, { atual: tokenDoMotor(token), antigo: token }, {
       aoSaida: (id, d) => this.motorSaida(id, d), aoFim: (id, codigo) => this.motorFim(id, codigo), aoCair: () => this.motorCaiu(), dados: caminhos.dados,
     });
     this.quedas = []; // janelas que pararam sem a pessoa fechar pelo Engram (para ver se pararam juntas)
@@ -172,9 +179,10 @@ class Janelas {
   // ---------------------------------------------------------------- o que a janela deixa em disco
 
   /**
-   * Token que só vale para esta janela (e só enquanto ela está aberta: servidor-local confere). Vai para o
-   * arquivo de MCPs do Antigravity, que não lê variável de ambiente; o token do Engram nunca vai para disco.
-   * Enquanto a janela está aberta, quem ler esse arquivo age COMO ela (com as ferramentas de maestro, se for).
+   * Token que só vale para esta janela (e só enquanto ela está aberta: servidor-local confere). É o
+   * ENGRAM_TOKEN da janela em todos os CLIs (e vai no arquivo de MCPs do Antigravity, que não lê variável de
+   * ambiente). O token do Engram e o do motor nunca vão para uma janela. Enquanto a janela está aberta, quem
+   * ler o arquivo dela age COMO ela (com as ferramentas de maestro, se for).
    * Derivado do token do Engram: continua valendo se o Engram reiniciar com a janela aberta no motor.
    */
   tokenDaJanela(id) {
@@ -345,7 +353,7 @@ class Janelas {
     const montado = adaptador.montar({
       id, nome, modelo, prompt, arqPrompt, retomar: continuar, externo: anterior?.externo || null, sessaoClaude,
       pastas: [pastaArquivos, ...this.pastasDoCerebro()],
-      mcpUrl: `http://127.0.0.1:${this.cfg.porta}/mcp`, token: this.token, tokenJanela: this.tokenDaJanela(id), dirJanelas: this.caminhos.janelas,
+      mcpUrl: `http://127.0.0.1:${this.cfg.porta}/mcp`, tokenJanela: this.tokenDaJanela(id), dirJanelas: this.caminhos.janelas,
       arquivoGanchos: this.arquivoGanchos, runtime: this.motor.runtime, chave: await this.provedores.chaveParaJanela(provedor),
       mcps: listaMcps, soEngram: !!this.mcps?.estado.so_engram,
       pluginSkills: this.skills?.pluginParaClaude() || null,
@@ -356,7 +364,8 @@ class Janelas {
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !VARIAVEIS_FORA.has(k.toUpperCase())));
     const semProxy = (env.NO_PROXY || '').split(',').filter(Boolean);
     env.NO_PROXY = [...new Set([...semProxy, '127.0.0.1', 'localhost'])].join(',');
-    Object.assign(env, montado.env, { ENGRAM_URL: `http://127.0.0.1:${this.cfg.porta}`, ENGRAM_TOKEN: this.token, ENGRAM_SESSAO: id });
+    // a janela recebe o token DELA, não o do Engram: só age como ela mesma e não fala com o motor
+    Object.assign(env, montado.env, { ENGRAM_URL: `http://127.0.0.1:${this.cfg.porta}`, ENGRAM_TOKEN: this.tokenDaJanela(id), ENGRAM_SESSAO: id });
 
     try { await this.motor.pedir('abrir', { id, argv, cwd, env, linhas: 28, colunas: 100 }); } finally { this.abrindo.delete(id); } // sem await até o ativas.set
     const j = new Janela(id, this.motor, provedor);
