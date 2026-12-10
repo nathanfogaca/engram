@@ -1,4 +1,4 @@
-// As ferramentas do time (MCP): equipe, enviar, ver_tela, entregar_arquivo, as do maestro (palco, criar_agente, remover_agente, interromper,
+// As ferramentas do time (MCP): equipe, enviar, ver_tela, entregar_arquivo, as do maestro (palco, criar_agente, remover_agente, aplicar_template, interromper,
 // ligar, desligar, organizar_palco e os setores) e as dos fluxos.
 // Cada janela manda o próprio id no cabeçalho X-Engram-Sessao.
 
@@ -69,6 +69,13 @@ function ferramentas(janelas) {
       }, ['modo']) },
     { name: 'renomear', description: 'Só para o maestro, quando a pessoa pedir. Muda o nome de uma janela aberta (pode ser você). O nome é único entre as janelas abertas; a conversa da janela continua a mesma.',
       inputSchema: objeto({ quem: { type: 'string', description: 'nome atual, como aparece em equipe' }, nome: { type: 'string', description: 'nome novo, até 40 letras' } }, ['quem', 'nome']) },
+    { name: 'aplicar_template', description: 'Só para o maestro, e só quando a pessoa pedir. Abre um time inteiro a partir de um template (uma cena): os agentes com papel e modelo, as ligações, quem revisa quem, os setores com instrução, e o prompt inicial de cada um. Há templates prontos (Site, Planilha e dados, App, Conteúdo) e os que a pessoa salvou em Cenas. Sem template, lista os que existem. Sem palco, abre no seu palco, ao lado do que já está (o maestro do template é você); com palco, só num palco vazio. Nunca fecha nenhum agente.',
+      inputSchema: objeto({
+        template: { type: 'string', description: 'o nome do template (vazio: lista os que existem)' },
+        palco: { type: 'integer', description: 'número de um palco VAZIO para abrir lá (opcional)' },
+        a_pessoa_pediu: { type: 'boolean', description: 'true só se a pessoa pediu para aplicar este template' },
+        prompts: { type: 'boolean', description: 'mandar o prompt inicial de cada agente (padrão: true)' },
+      }) },
     { name: 'remover_agente', description: 'Só para o maestro: quando a pessoa pedir, ou por conta própria só para janelas paradas (que terminaram o trabalho e não têm mensagem na fila). Uma janela que está trabalhando, esperando a pessoa ou com fila nunca sai por iniciativa sua. Tira agentes do seu palco fechando a janela deles, como a pessoa faz no × do cartão. A conversa de cada um fica salva (a pessoa pode retomar pela gaveta), mas o que estava em andamento se perde. Ou saem todos os pedidos ou nenhum. Você não fecha a sua própria janela. Se algum estiver trabalhando, esperando a pessoa ou com mensagem na fila, o Engram recusa; só use confirmar_ocupados=true depois de a pessoa concordar; se quem sai revisa alguém que fica (as entregas desse colega passariam a ir sem revisão), recusa até confirmar_revisao=true. A resposta avisa se algum colega ficou sem caminho até você e quais tarefas do quadro estavam com quem saiu; cada saída entra no diário do palco.',
       inputSchema: objeto({
         agentes: { type: 'array', items: { type: 'string' }, description: 'nomes de quem sai, como aparecem em equipe' },
@@ -177,6 +184,7 @@ async function tratar(janelas, sessao, m) {
         case 'desligar': return ok(texto(janelas.desligarJanelas(sessao, String(a.a ?? ''), String(a.b ?? ''), a.confirmar_revisao === true)));
         case 'organizar_palco': return ok(texto(janelas.organizarPalco(sessao, String(a.modo || ''), a.posicoes)));
         case 'renomear': return ok(texto(janelas.renomearPeloMaestro(sessao, String(a.quem ?? ''), String(a.nome ?? ''))));
+        case 'aplicar_template': return ok(texto(janelas.cenas ? await janelas.cenas.aplicarPeloMaestro(sessao, { template: a.template, palco: a.palco, a_pessoa_pediu: a.a_pessoa_pediu === true, prompts: a.prompts !== false }) : 'Os templates não estão ligados nesta versão.'));
         case 'remover_agente': return ok(texto(janelas.removerAgentes(sessao, a.agentes, a.confirmar_ocupados === true, a.confirmar_revisao === true)));
         case 'criar_setor': return ok(texto(janelas.criarSetor(sessao, a)));
         case 'editar_setor': return ok(texto(janelas.editarSetor(sessao, a)));

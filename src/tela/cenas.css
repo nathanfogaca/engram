@@ -162,3 +162,21 @@
 
 /* diálogo alto (cena de fora, com instruções): o rodapé com os botões fica sempre à vista */
 .cu-dialogo .rodape { position: sticky; bottom: -20px; margin: 16px -22px -20px; padding: 12px 22px 16px; background: linear-gradient(180deg, transparent, rgb(10 13 20 / .98) 35%); }
+
+/* templates: as cenas prontas, o prompt inicial e o "novo palco a partir de template" */
+.cena h3 .origem.pronta { color: #c9f7ff; background: rgb(56 214 245 / .14); border-color: rgb(56 214 245 / .45); }
+.cena-prompts { margin: 4px 0 12px; }
+.cena-prompts summary { cursor: pointer; font-weight: 600; color: var(--texto-forte); padding: 4px 0; }
+.cena-prompts .campo { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; }
+.cena-prompts .campo span { font-size: 12px; color: var(--discreto); }
+.cena-prompt { width: 100%; resize: vertical; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--borda-forte); background: rgb(0 0 0 / .35); color: var(--texto); font: inherit; font-size: 12.5px; outline: none; }
+.cena-prompt:focus { border-color: rgb(var(--acento3) / .7); }
+.tpl-grupo { margin: 12px 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--discreto); }
+.tpl-lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tpl-item { display: flex; flex-direction: column; gap: 3px; padding: 0 0 9px; border-radius: 14px; overflow: hidden; cursor: pointer; font: inherit; text-align: left; color: inherit;
+  border: 1px solid var(--borda); background: rgb(0 0 0 / .25); transition: border-color .2s, box-shadow .25s, transform .2s; }
+.tpl-item:hover, .tpl-item:focus-visible { border-color: rgb(var(--acento2) / .7); box-shadow: 0 0 22px -6px rgb(var(--acento2) / .7); transform: translateY(-1px); outline: none; }
+.tpl-item .mini { height: 92px; position: relative; background: rgb(0 0 0 / .3); border-bottom: 1px solid var(--borda); }
+.tpl-item .mini svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tpl-item b { padding: 0 10px; color: var(--texto-forte); }
+.tpl-item small { padding: 0 10px; font-size: 11px; color: var(--discreto); }
