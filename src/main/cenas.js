@@ -365,7 +365,7 @@ class Cenas {
     const mapa = new Map();
     let falha = null;
     let abertosAgora = 0;
-    let automacoesCriadas = 0;
+    let automacoesCriadas = 0, automacoesAtivas = 0;
     try {
       this.avisar({ tipo: 'cena', acao: 'recriando', id, palco: destino, nome: c.nome, total: aAbrir.length });
       for (const s of d.setores) {
@@ -406,6 +406,7 @@ class Cenas {
           const seguro = deFora ? { manual: true, aviso: true, nota_no_cerebro: false } : {};
           this.automacoes.criar({ ...a, ...seguro, nome, alvo: a.alvo ? mapa.get(a.alvo) || null : null, x: a.x + dx, y: a.y + dy, palco: destino });
           automacoesCriadas++;
+          if (!deFora && !a.manual) automacoesAtivas++;
         } catch (e) { erros.push(`automação ${a.nome}: ${e.message}`); }
       }
       for (const p of d.postits) this.automacoes.postitSalvar({ ...p, x: p.x + dx, y: p.y + dy, palco: destino });
@@ -415,7 +416,7 @@ class Cenas {
     } finally {
       this.recriando = false;
     }
-    const r = { automacoes: automacoesCriadas, automacoes_ativas: automacoesCriadas > 0 && !deFora, palco: destino, abertos: [...mapa.values()].filter(v => v !== maestroAqui).length, maestro_reaproveitado: !!(maestroAqui && d.cartoes.some(a => a.papel === 'maestro')), erros, completa: !falha };
+    const r = { automacoes: automacoesCriadas, automacoes_ativas: automacoesAtivas, palco: destino, abertos: [...mapa.values()].filter(v => v !== maestroAqui).length, maestro_reaproveitado: !!(maestroAqui && d.cartoes.some(a => a.papel === 'maestro')), erros, completa: !falha };
     if (deFora && d.automacoes.length) r.aviso = 'as automações desta cena vieram de fora: nasceram só no botão (leia a orientação de cada uma antes de rodar)';
     if (prompts && r.maestro_reaproveitado && d.cartoes.some(a => a.papel === 'maestro' && a.prompt)) r.maestro_sem_prompt = true; // o maestro de agora não recebe o prompt da cena
     this.avisar({ tipo: 'cena', acao: 'recriada', id, ...r });
@@ -450,9 +451,11 @@ class Cenas {
     if (r.maestro_reaproveitado) partes.push('O maestro do template é você: as ligações dele vieram para a sua janela.');
     if (r.maestro_sem_prompt) partes.push('O prompt do maestro do template não foi mandado a você.');
     if (prompts && c.resumo.prompts) partes.push('Cada agente novo recebe o prompt inicial dele ao ficar pronto.');
-    if (r.automacoes) partes.push(r.automacoes_ativas
-      ? `${r.automacoes} automaç${r.automacoes === 1 ? 'ão criada e ativa' : 'ões criadas e ativas'}: elas rodam no horário. Avise a pessoa.`
-      : `${r.automacoes} automaç${r.automacoes === 1 ? 'ão criada' : 'ões criadas'}, só no botão.`);
+    if (r.automacoes) {
+      const ativas = r.automacoes_ativas, noBotao = r.automacoes - ativas;
+      if (ativas) partes.push(`${ativas} automaç${ativas === 1 ? 'ão criada e ativa' : 'ões criadas e ativas'}: rod${ativas === 1 ? 'a' : 'am'} no horário. Avise a pessoa.`);
+      if (noBotao) partes.push(`${noBotao} automaç${noBotao === 1 ? 'ão criada' : 'ões criadas'}, só no botão.`);
+    }
     if (r.erros.length) partes.push(`Problemas: ${r.erros.join('; ')}.`);
     if (r.aviso) partes.push(`Atenção: ${r.aviso}.`);
     return partes.join(' ');
