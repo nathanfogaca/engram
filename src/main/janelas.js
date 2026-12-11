@@ -1092,7 +1092,10 @@ class Janelas {
    * 3. Nenhum dos dois: null (não responde).
    */
   tamanhoDaRetomada(id, j, lida) {
-    const m = /\band\s+(\d+(?:[.,]\d+)?)\s*([km])?\s+tokens\b/i.exec([lida?.titulo, ...(lida?.detalhe || [])].filter(Boolean).join('\n'));
+    // só a linha do menu ("This session is … old and N tokens."), da última para a primeira: o detalhe pode trazer
+    // saída da conversa acima dela, e os agentes escrevem sobre tokens o tempo todo
+    const linhas = [...(lida?.detalhe || []), lida?.titulo].filter(Boolean).reverse();
+    const m = linhas.map(l => /^\s*This session is\b.*\bold and\s+(\d+(?:[.,]\d+)?)\s*([km])?\s+tokens\b/i.exec(l)).find(Boolean);
     if (m) {
       const n = Number(m[1].replace(',', '.')) * ({ k: 1e3, m: 1e6 }[(m[2] || '').toLowerCase()] || 1);
       if (Number.isFinite(n) && n > 0) return { tokens: Math.round(n), de: 'pelo menu' };
