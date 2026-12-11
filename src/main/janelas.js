@@ -20,12 +20,13 @@ const LIVRE = new Set(['pronta', 'esperando você']);
 const ID_SESSAO = /^[0-9a-f-]{36}$/; // id de conversa do Claude Code e do Codex
 const { PERGUNTA_GERAL: PERGUNTA_TELA } = require('./provedores');
 const { lerPergunta, TECLAS, TRABALHANDO, trabalhandoNaTela, caixaDeEntrada } = require('./pergunta');
+const destravar = require('./destravar');
 const { notasDoComando, analisarCodex, resolver, trechosDoPatch, desescapar } = require('./notas-tocadas'); // linhas do cérebro e bolha do palco
 const OCUPADO_ESTADO = new Set(['pensando', 'trabalhando']);
 // agentes em que o maestro pode interromper: o Esc para o turno e o Engram percebe, e o gancho do Claude diz quando o turno
 // foi digitado direto pela pessoa. O Codex fica de fora até ser provado com um agente de verdade (0.9.3).
 const INTERROMPE = new Set(['claude']);
-const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'remover_agente', 'retomar_agente', 'interromper', 'aplicar_template', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
+const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'remover_agente', 'retomar_agente', 'destravar_janela', 'interromper', 'aplicar_template', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
 // as cores dos setores, as mesmas da tela (src/tela/js/setores.js)
 const CORES_SETOR = { violeta: '#8b7bff', ciano: '#38d6f5', magenta: '#e879f9', ambar: '#ffc857', verde: '#4ade9f', coral: '#ff7a6b' };
 const PESSOA = 'pessoa'; // remetente das mensagens que a pessoa digita na vista Conversa
@@ -992,8 +993,12 @@ class Janelas {
     }
   }
 
-  /** Responde a pergunta do CLI pela Conversa: uma opção (pelo número) ou uma tecla (enter, esc, setas...). */
-  async responder(id, { opcao, tecla } = {}) {
+  /**
+   * Responde a pergunta do CLI pela Conversa: uma opção (pelo número) ou uma tecla (enter, esc, setas...).
+   * conferir(pergunta): quem não é a pessoa (destravar_janela) confere a cada leitura da tela, e antes do
+   * Enter, que ainda é a mesma pergunta; se não for, nada é confirmado.
+   */
+  async responder(id, { opcao, tecla, conferir = null } = {}) {
     const j = this.ativas.get(id);
     if (!j) throw new Error('janela não está aberta');
     const espera = ms => new Promise(r => setTimeout(r, ms));
@@ -1008,17 +1013,21 @@ class Janelas {
     const n = Number(opcao);
     let p = ler();
     if (!p || !p.opcoes.some(o => o.n === n)) throw new Error('essa pergunta já saiu da tela');
+    if (conferir && !conferir(p)) throw new Error('a pergunta mudou: confira no terminal');
     // anda com as setas até a opção e confere na tela antes do Enter: nunca confirma a opção errada
     for (let passo = 0; passo < 24; passo++) {
       const atual = p.opcoes.find(o => o.atual);
       if (!atual) throw new Error('não achei a opção marcada: responda no terminal');
-      if (atual.n === n) { j.escrever('\r'); this.respondida(id, j); return { ok: true }; }
+      if (atual.n === n) {
+        if (conferir && !conferir(ler())) throw new Error('a pergunta mudou: confira no terminal'); // a última leitura, logo antes do Enter
+        j.escrever('\r'); this.respondida(id, j); return { ok: true };
+      }
       j.escrever(atual.n < n ? TECLAS.baixo : TECLAS.cima);
       let mudou = false;
       for (let k = 0; k < 12 && !mudou; k++) { // espera a tela redesenhar (até ~0,7 s)
         await espera(60);
         const q = ler();
-        if (!q || !q.opcoes.some(o => o.n === n)) throw new Error('a pergunta mudou: confira no terminal');
+        if (!q || !q.opcoes.some(o => o.n === n) || (conferir && !conferir(q))) throw new Error('a pergunta mudou: confira no terminal');
         if (q.opcoes.find(o => o.atual)?.n !== atual.n) { p = q; mudou = true; }
       }
       if (!mudou) throw new Error('a opção não se moveu: responda no terminal');
@@ -2051,6 +2060,33 @@ class Janelas {
       lista.push(s);
     }
     return lista;
+  }
+
+  /**
+   * destravar_janela: o maestro responde a pergunta em que um colega do palco dele está parado, SÓ se ela
+   * estiver na lista que permite (destravar.js) e SÓ com uma das opções permitidas. O resto é da pessoa.
+   */
+  async destravarJanela(de, quem, opcao) {
+    if (!this.ehMaestro(de)) return 'Só o maestro destrava janelas. Avise a pessoa.';
+    const palco = this.cerebro.palcoDe(de);
+    const id = this.acharNoPalco(String(quem ?? '').trim(), palco);
+    if (!id) return this.naoAchei(String(quem ?? ''), palco);
+    if (id === de) return 'Essa é a sua própria janela.';
+    const j = this.ativas.get(id), nome = this.nomeDe(id);
+    const p = lerPergunta(j.tela.texto(40));
+    if (!p || !p.opcoes.length) return `${nome} não está parado numa pergunta com opções agora. Veja com ver_tela.`;
+    const r = destravar.reconhecer(p, j.provedor);
+    const qual = assunto(mascarar(p.titulo || (p.detalhe || []).join(' ') || 'uma pergunta do terminal'), 140);
+    if (!r) return `Não respondi: a pergunta de ${nome} ("${qual}") não está entre as que o maestro pode responder. Ela é da pessoa: avise-a. (Permissão, confiar em pasta, login e MCP são sempre da pessoa.)`;
+    const lista = r.opcoes.map(o => `${o.n} ou "${o.nome}": ${o.explica}`).join('; ');
+    if (opcao === undefined || opcao === null || String(opcao).trim() === '') return `${nome} está parado numa pergunta que você pode responder: ${r.item.descricao}. Você pode escolher: ${lista}. Chame de novo com opcao. As outras opções da tela são da pessoa.`;
+    const o = destravar.escolher(r, opcao);
+    if (!o) return `Não respondi: "${String(opcao).slice(0, 40)}" não é uma das opções que você pode escolher (${lista}). As outras são da pessoa.`;
+    const mesma = q => { const r2 = destravar.reconhecer(q, j.provedor); return !!r2 && r2.item === r.item && r2.opcoes.find(x => x.nome === o.nome)?.n === o.n; };
+    try { await this.responder(id, { opcao: o.n, conferir: mesma }); } catch (e) { return `Não respondi: ${e.message}.`; }
+    require('./config').registrar(`destravar_janela: ${this.nomeDe(de)} respondeu ${r.item.id} de ${nome} com "${o.nome}"`);
+    try { this.tarefas?.diario?.registrar({ de: this.nomeDe(de), para: nome, estado: 'destravou', resumo: `${r.item.id}: ${o.nome}` }); } catch { /* o diário nunca atrapalha */ }
+    return `Respondi a pergunta de ${nome}: ${o.nome} (${o.texto}).`;
   }
 
   /** retomar_agente: sem nomes, lista as encerradas do palco; com nomes, reabre cada uma com a mesma conversa. */

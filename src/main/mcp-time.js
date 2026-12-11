@@ -86,6 +86,11 @@ function ferramentas(janelas) {
       inputSchema: objeto({
         agentes: { type: 'array', items: { type: 'string' }, description: 'nomes de quem volta, como aparecem na lista (sem agentes: só lista)' },
       }) },
+    { name: 'destravar_janela', description: 'Só para o maestro. Responde a pergunta do terminal em que um colega do seu palco está parado ("esperando a pessoa" no equipe), mas SÓ as de uma lista fechada que não são de permissão. Hoje: o Claude Code perguntando, ao retomar uma conversa grande, se volta inteira ou de um resumo. Qualquer outra pergunta (permissão para usar ferramenta, rodar comando ou editar, confiar numa pasta, login, termos, MCP) o Engram recusa: é da pessoa, avise-a. Sem opcao, mostra a pergunta e as opções que você pode escolher; com opcao, responde. Na pergunta de retomar, o padrão é "resumo" quando a conversa daquele colega estava na faixa "renovar" (o equipe mostra a faixa) e "inteira" abaixo dela.',
+      inputSchema: objeto({
+        quem: { type: 'string', description: 'o colega parado na pergunta, como aparece em equipe' },
+        opcao: { type: 'string', description: 'o nome da opção (por exemplo "resumo" ou "inteira") ou o número dela na tela; sem opcao: só mostra' },
+      }, ['quem']) },
     { name: 'criar_setor', description: 'Só para o maestro, quando a pessoa pedir. Cria um setor no palco (uma área com nome, cor e instrução, como a pessoa desenha com o botão Setor) em volta dos agentes dados. Quem está dentro recebe a instrução do setor junto com cada tarefa, e o organizar_palco não tira ninguém de dentro. Se o retângulo em volta deles pegaria outro agente ou encostaria noutro setor, o Engram não cria e não move ninguém: a resposta diz o conflito e um lugar livre. Arrume os cartões (organizar_palco) ou, se a pessoa concordar em mudar o arranjo dela, chame de novo com juntar=true para o Engram juntar os cartões nesse lugar livre.',
       inputSchema: objeto({
         nome: { type: 'string', description: 'até 24 letras, ex.: Time NBS' },
@@ -189,6 +194,7 @@ async function tratar(janelas, sessao, m) {
         case 'organizar_palco': return ok(texto(janelas.organizarPalco(sessao, String(a.modo || ''), a.posicoes)));
         case 'renomear': return ok(texto(janelas.renomearPeloMaestro(sessao, String(a.quem ?? ''), String(a.nome ?? ''))));
         case 'aplicar_template': return ok(texto(janelas.cenas ? await janelas.cenas.aplicarPeloMaestro(sessao, { template: a.template, palco: a.palco, a_pessoa_pediu: a.a_pessoa_pediu === true, prompts: a.prompts !== false }) : 'Os templates não estão ligados nesta versão.'));
+        case 'destravar_janela': return ok(texto(await janelas.destravarJanela(sessao, a.quem, a.opcao)));
         case 'retomar_agente': return ok(texto(await janelas.retomarAgentes(sessao, a.agentes)));
         case 'remover_agente': return ok(texto(janelas.removerAgentes(sessao, a.agentes, a.confirmar_ocupados === true, a.confirmar_revisao === true)));
         case 'criar_setor': return ok(texto(janelas.criarSetor(sessao, a)));
