@@ -2041,10 +2041,6 @@ class Janelas {
   }
 
   /**
-   * O maestro tira agentes do palco dele, como a pessoa faz no × do cartão: a janela fecha e a conversa fica salva.
-   * Ou fecha todos os pedidos ou nenhum. Quem está no meio de um trabalho (ou esperando a pessoa) só sai com a confirmação dela.
-   */
-  /**
    * As janelas encerradas do palco que o maestro pode retomar: a mais recente de cada nome. As outras com o mesmo
    * nome são conversas mais antigas, e um nome que já está aberto no Engram não entra (retomar o criaria como "nome 2").
    */
@@ -2128,6 +2124,10 @@ class Janelas {
     return r;
   }
 
+  /**
+   * O maestro tira agentes do palco dele, como a pessoa faz no × do cartão: a janela fecha e a conversa fica salva.
+   * Ou fecha todos os pedidos ou nenhum. Quem está no meio de um trabalho (ou esperando a pessoa) só sai com a confirmação dela.
+   */
   removerAgentes(de, nomes, confirmarOcupados = false, confirmarRevisao = false) {
     if (!this.ehMaestro(de)) return 'Só o maestro tira agentes do palco. Peça à pessoa (ela fecha no × do cartão).';
     const palco = this.cerebro.palcoDe(de);
