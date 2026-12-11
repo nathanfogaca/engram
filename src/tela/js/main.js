@@ -283,7 +283,7 @@ function mostrarSinc(m) {
   if (m.rodando) { texto.textContent = "sincronizando…"; return; }
   if (erro) { texto.textContent = "cérebro fora"; botao.title = `Servidor do cérebro: ${erro}`; return; }
   if (r.total === undefined) return;
-  texto.textContent = `${r.total} notas`;
+  texto.textContent = `${r.total} ${r.total === 1 ? "nota" : "notas"}`;
   botao.title = `Sincronizado às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
     + (r.erros?.length ? `\n${r.erros.join("\n")}` : "");
 }

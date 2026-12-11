@@ -1066,7 +1066,7 @@ export class Cerebro {
     const pendentes = [...this.nos.values()].filter(n => n.tipo === "pendente").length;
     caixa.replaceChildren();
     const b = document.createElement("b");
-    b.textContent = `${notas} notas · ${this.arestas.length} ligações`;
+    b.textContent = `${notas} ${notas === 1 ? "nota" : "notas"} · ${this.arestas.length} ${this.arestas.length === 1 ? "ligação" : "ligações"}`;
     caixa.append(b, document.createTextNode(`${pendentes} a documentar`));
   }
 }

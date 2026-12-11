@@ -20,12 +20,13 @@ const LIVRE = new Set(['pronta', 'esperando você']);
 const ID_SESSAO = /^[0-9a-f-]{36}$/; // id de conversa do Claude Code e do Codex
 const { PERGUNTA_GERAL: PERGUNTA_TELA } = require('./provedores');
 const { lerPergunta, TECLAS, TRABALHANDO, trabalhandoNaTela, caixaDeEntrada } = require('./pergunta');
+const destravar = require('./destravar');
 const { notasDoComando, analisarCodex, resolver, trechosDoPatch, desescapar } = require('./notas-tocadas'); // linhas do cérebro e bolha do palco
 const OCUPADO_ESTADO = new Set(['pensando', 'trabalhando']);
 // agentes em que o maestro pode interromper: o Esc para o turno e o Engram percebe, e o gancho do Claude diz quando o turno
 // foi digitado direto pela pessoa. O Codex fica de fora até ser provado com um agente de verdade (0.9.3).
 const INTERROMPE = new Set(['claude']);
-const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'remover_agente', 'interromper', 'aplicar_template', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
+const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'remover_agente', 'retomar_agente', 'destravar_janela', 'interromper', 'aplicar_template', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
 // as cores dos setores, as mesmas da tela (src/tela/js/setores.js)
 const CORES_SETOR = { violeta: '#8b7bff', ciano: '#38d6f5', magenta: '#e879f9', ambar: '#ffc857', verde: '#4ade9f', coral: '#ff7a6b' };
 const PESSOA = 'pessoa'; // remetente das mensagens que a pessoa digita na vista Conversa
@@ -375,6 +376,8 @@ class Janelas {
     j.arquivosAssinatura = this.arquivos.assinatura(id);
     j.pasta = cwd;
     j.conversaNova = !continuar; // conversa que começa agora: as linhas do cérebro valem desde o início dela
+    // conversa do Claude retomada: o menu "Resuming the full session…" o Engram responde sozinho (responderRetomada)
+    if (continuar && provedor === 'claude') j.retomada = { faixa: this.uso?.resumo(id)?.faixa || null };
     this.ativas.set(id, j);
     // o palco do cartão: o de quem o criou (o maestro), o que a tela pediu, o da janela retomada ou o que a tela mostra
     const noPalco = ligarA && this.cerebro.sessao(ligarA) ? this.cerebro.palcoDe(ligarA) : palcoValido(palco) || anterior?.palco || this.cerebro.palcoAtual();
@@ -943,6 +946,7 @@ class Janelas {
     const agora = Date.now();
     const tela = j.tela.texto(40);
     const lida = lerPergunta(tela);
+    if (lida && j.retomada && !j.retomada.respondida) this.responderRetomada(id, j, lida).catch(() => {});
     const trabalhando = () => TRABALHANDO.test(tela.split('\n').slice(-8).join('\n'));
     const mudar = (estado, pergunta) => {
       j.estado = estado;
@@ -995,8 +999,12 @@ class Janelas {
     }
   }
 
-  /** Responde a pergunta do CLI pela Conversa: uma opção (pelo número) ou uma tecla (enter, esc, setas...). */
-  async responder(id, { opcao, tecla } = {}) {
+  /**
+   * Responde a pergunta do CLI pela Conversa: uma opção (pelo número) ou uma tecla (enter, esc, setas...).
+   * conferir(pergunta): quem não é a pessoa (destravar_janela) confere a cada leitura da tela, e antes do
+   * Enter, que ainda é a mesma pergunta; se não for, nada é confirmado.
+   */
+  async responder(id, { opcao, tecla, conferir = null } = {}) {
     const j = this.ativas.get(id);
     if (!j) throw new Error('janela não está aberta');
     const espera = ms => new Promise(r => setTimeout(r, ms));
@@ -1011,17 +1019,21 @@ class Janelas {
     const n = Number(opcao);
     let p = ler();
     if (!p || !p.opcoes.some(o => o.n === n)) throw new Error('essa pergunta já saiu da tela');
+    if (conferir && !conferir(p)) throw new Error('a pergunta mudou: confira no terminal');
     // anda com as setas até a opção e confere na tela antes do Enter: nunca confirma a opção errada
     for (let passo = 0; passo < 24; passo++) {
       const atual = p.opcoes.find(o => o.atual);
       if (!atual) throw new Error('não achei a opção marcada: responda no terminal');
-      if (atual.n === n) { j.escrever('\r'); this.respondida(id, j); return { ok: true }; }
+      if (atual.n === n) {
+        if (conferir && !conferir(ler())) throw new Error('a pergunta mudou: confira no terminal'); // a última leitura, logo antes do Enter
+        j.escrever('\r'); this.respondida(id, j); return { ok: true };
+      }
       j.escrever(atual.n < n ? TECLAS.baixo : TECLAS.cima);
       let mudou = false;
       for (let k = 0; k < 12 && !mudou; k++) { // espera a tela redesenhar (até ~0,7 s)
         await espera(60);
         const q = ler();
-        if (!q || !q.opcoes.some(o => o.n === n)) throw new Error('a pergunta mudou: confira no terminal');
+        if (!q || !q.opcoes.some(o => o.n === n) || (conferir && !conferir(q))) throw new Error('a pergunta mudou: confira no terminal');
         if (q.opcoes.find(o => o.atual)?.n !== atual.n) { p = q; mudou = true; }
       }
       if (!mudou) throw new Error('a opção não se moveu: responda no terminal');
@@ -1043,6 +1055,49 @@ class Janelas {
       this.cerebro.sessaoEstado(id, j.estado);
     }
     this.avisar({ tipo: 'evento', sessao_id: id, evento: 'Pergunta', estado: j.estado, pergunta: null, toques: [] });
+  }
+
+  /**
+   * Janela do Claude que o Engram retomou, parada no menu "Resuming the full session…" (o item retomar-conversa do
+   * destravar.js; nada de outro reconhecedor): o Engram responde UMA vez. Resumo se a conversa está na faixa
+   * "renovar"; inteira abaixo dela ou sem medida (o que o Claude faria sem perguntar). Se não der certo, a pergunta
+   * fica no cartão para a pessoa, ou para o destravar_janela do maestro.
+   */
+  async responderRetomada(id, j, lida) {
+    const r = destravar.reconhecer(lida, j.provedor);
+    if (!r || r.item.id !== 'retomar-conversa') return;
+    const faixa = this.faixaDaRetomada(id, j);
+    if (faixa === undefined) return; // ainda lendo a conversa: decide na próxima volta
+    j.retomada.respondida = true;
+    const o = r.opcoes.find(x => x.nome === (faixa === 'renovar' ? 'resumo' : 'inteira'));
+    if (!o) return;
+    const mesma = q => { const r2 = destravar.reconhecer(q, j.provedor); return !!r2 && r2.item === r.item && r2.opcoes.find(x => x.nome === o.nome)?.n === o.n; };
+    const nome = this.nomeDe(id);
+    const porque = faixa === 'renovar' ? 'conversa na faixa renovar' : faixa ? `conversa na faixa ${faixa === 'ok' ? 'ok' : 'atenção'}` : 'sem medida da conversa';
+    try { await this.responder(id, { opcao: o.n, conferir: mesma }); } catch (e) {
+      require('./config').registrar(`${nome}: não respondi o menu de retomar do Claude (${e.message}); fica para a pessoa`);
+      return;
+    }
+    require('./config').registrar(`${nome}: o Claude perguntou como retomar; respondi ${o.nome} (${porque})`);
+    try { this.tarefas?.diario?.registrar({ de: 'Engram', para: nome, estado: 'destravou', resumo: `retomar-conversa: ${o.nome} (${porque})` }); } catch { /* o diário nunca atrapalha */ }
+    this.avisar({ tipo: 'aviso', texto: `${nome}: o Claude perguntou como retomar; respondi ${o.nome === 'resumo' ? 'resumo' : 'conversa inteira'} (${porque})` });
+  }
+
+  /**
+   * A faixa da conversa retomada: a medida da conversa que a janela está lendo agora (o medidor lê o .jsonl todo ao
+   * retomar); se ele ainda não terminou, espera até 10 s (undefined); depois disso, a faixa de quando ela foi aberta,
+   * ou null (sem medida).
+   */
+  faixaDaRetomada(id, j) {
+    const e = this.uso?.sessoes.get(id);
+    let lido = false;
+    if (e && j.conversa && e.caminho === j.conversa) {
+      try { lido = !e.lendo && !e.incompleto && e.lido >= fs.statSync(j.conversa).size; } catch { lido = false; }
+      if (lido && e.contexto > 0) return this.uso.faixa(e.contexto);
+    }
+    j.retomada.vistaEm ||= Date.now();
+    if (!lido && Date.now() - j.retomada.vistaEm < 10_000) return undefined;
+    return j.retomada.faixa || null;
   }
 
   /** Agentes sem ganchos (Codex, Gemini, OpenCode): o estado sai da tela e do aviso de fim de turno. */
@@ -2035,6 +2090,90 @@ class Janelas {
   }
 
   /**
+   * As janelas encerradas do palco que o maestro pode retomar: a mais recente de cada nome. As outras com o mesmo
+   * nome são conversas mais antigas, e um nome que já está aberto no Engram não entra (retomar o criaria como "nome 2").
+   */
+  retomaveis(de) {
+    const palco = this.cerebro.palcoDe(de);
+    const abertos = new Set([...this.ativas.keys(), ...(this.abrindo || [])].map(i => (this.cerebro.sessao(i)?.nome || '').toLowerCase()));
+    const vistos = new Set(), lista = [];
+    for (const s of this.cerebro.sessoesEncerradas(palco)) {
+      const k = String(s.nome || '').toLowerCase();
+      if (!k || vistos.has(k)) continue;
+      vistos.add(k);
+      if (abertos.has(k) || s.papel === 'maestro' || this.ativas.has(s.id)) continue;
+      lista.push(s);
+    }
+    return lista;
+  }
+
+  /**
+   * destravar_janela: o maestro responde a pergunta em que um colega do palco dele está parado, SÓ se ela
+   * estiver na lista que permite (destravar.js) e SÓ com uma das opções permitidas. O resto é da pessoa.
+   */
+  async destravarJanela(de, quem, opcao) {
+    if (!this.ehMaestro(de)) return 'Só o maestro destrava janelas. Avise a pessoa.';
+    const palco = this.cerebro.palcoDe(de);
+    const id = this.acharNoPalco(String(quem ?? '').trim(), palco);
+    if (!id) return this.naoAchei(String(quem ?? ''), palco);
+    if (id === de) return 'Essa é a sua própria janela.';
+    const j = this.ativas.get(id), nome = this.nomeDe(id);
+    const p = lerPergunta(j.tela.texto(40));
+    if (!p || !p.opcoes.length) return `${nome} não está parado numa pergunta com opções agora. Veja com ver_tela.`;
+    const r = destravar.reconhecer(p, j.provedor);
+    const qual = assunto(mascarar(p.titulo || (p.detalhe || []).join(' ') || 'uma pergunta do terminal'), 140);
+    if (!r) return `Não respondi: a pergunta de ${nome} ("${qual}") não está entre as que o maestro pode responder. Ela é da pessoa: avise-a. (Permissão, confiar em pasta, login e MCP são sempre da pessoa.)`;
+    const lista = r.opcoes.map(o => `${o.n} ou "${o.nome}": ${o.explica}`).join('; ');
+    if (opcao === undefined || opcao === null || String(opcao).trim() === '') return `${nome} está parado numa pergunta que você pode responder: ${r.item.descricao}. Você pode escolher: ${lista}. Chame de novo com opcao. As outras opções da tela são da pessoa.`;
+    const o = destravar.escolher(r, opcao);
+    if (!o) return `Não respondi: "${String(opcao).slice(0, 40)}" não é uma das opções que você pode escolher (${lista}). As outras são da pessoa.`;
+    const mesma = q => { const r2 = destravar.reconhecer(q, j.provedor); return !!r2 && r2.item === r.item && r2.opcoes.find(x => x.nome === o.nome)?.n === o.n; };
+    try { await this.responder(id, { opcao: o.n, conferir: mesma }); } catch (e) { return `Não respondi: ${e.message}.`; }
+    require('./config').registrar(`destravar_janela: ${this.nomeDe(de)} respondeu ${r.item.id} de ${nome} com "${o.nome}"`);
+    try { this.tarefas?.diario?.registrar({ de: this.nomeDe(de), para: nome, estado: 'destravou', resumo: `${r.item.id}: ${o.nome}` }); } catch { /* o diário nunca atrapalha */ }
+    return `Respondi a pergunta de ${nome}: ${o.nome} (${o.texto}).`;
+  }
+
+  /** retomar_agente: sem nomes, lista as encerradas do palco; com nomes, reabre cada uma com a mesma conversa. */
+  async retomarAgentes(de, nomes) {
+    if (!this.ehMaestro(de)) return 'Só o maestro retoma agentes. Peça à pessoa (ela retoma pela gaveta Time).';
+    const lista = (Array.isArray(nomes) ? nomes : nomes == null ? [] : [nomes]).map(n => String(n ?? '').trim()).filter(Boolean);
+    const podem = this.retomaveis(de);
+    const quando = s => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(s.encerrada || ''); return m ? `${m[3]}/${m[2]} ${m[4]}:${m[5]}` : '?'; };
+    const linha = s => {
+      const d = this.descricao(s.id);
+      return `- ${s.nome} (${d.papel}, ${d.agente}${d.modelo ? `, ${d.modelo}` : ''}), fechou em ${quando(s)}`;
+    };
+    if (!lista.length) {
+      if (!podem.length) return 'Não há janela encerrada para retomar no seu palco.';
+      const mostra = podem.slice(0, 40);
+      return `Janelas encerradas no seu palco (a mais recente de cada nome; quem já está aberto não aparece):\n${mostra.map(linha).join('\n')}`
+        + `${podem.length > mostra.length ? `\n(e mais ${podem.length - mostra.length} mais antigas)` : ''}`
+        + '\nPara retomar: retomar_agente com agentes: ["nome", ...]. Só quando a pessoa pedir ou concordar.';
+    }
+    const palco = this.cerebro.palcoDe(de);
+    const feitos = [], falhas = [], avisos = [];
+    const pedidos = [...new Set(lista.map(n => n.toLowerCase()))];
+    for (const n of pedidos) {
+      const s = podem.find(x => x.nome.toLowerCase() === n);
+      if (!s) {
+        const aberta = this.achar(n);
+        falhas.push(aberta ? `${this.nomeDe(aberta)} já está aberto` : `não há janela encerrada chamada "${n}" no seu palco`);
+        continue;
+      }
+      try {
+        const info = await this.abrir({ nome: s.nome, modelo: s.modelo || '', papel: s.papel || 'livre', provedor: s.provedor || 'claude', retomar: s.id, palco });
+        feitos.push(info.nome);
+        if (info.conversa_nova) avisos.push(`${info.nome} não tinha conversa gravada para retomar e começou uma nova`);
+      } catch (e) { falhas.push(`${s.nome} (${e.message})`); }
+    }
+    let r = feitos.length ? `Retomei: ${feitos.join(', ')}, com a mesma conversa e as ligações de antes.` : 'Não retomei ninguém.';
+    if (avisos.length) r += ` Atenção: ${avisos.join('; ')}.`;
+    if (falhas.length) r += ` Não deu: ${falhas.join('; ')}.${feitos.length ? '' : ' Veja os nomes com retomar_agente sem agentes.'}`;
+    return r;
+  }
+
+  /**
    * O maestro tira agentes do palco dele, como a pessoa faz no × do cartão: a janela fecha e a conversa fica salva.
    * Ou fecha todos os pedidos ou nenhum. Quem está no meio de um trabalho (ou esperando a pessoa) só sai com a confirmação dela.
    */
@@ -2090,7 +2229,7 @@ class Janelas {
       try { (this.tirados ??= new Set()).add(id); this.fechar(id); fechados.push(nome); } catch (e) { this.tirados.delete(id); falhas.push(`${nome} (${e.message})`); continue; }
       try { semVolta.push(...(this.tarefas?.janelaFechada(de, id) || [])); } catch { /* o quadro nunca atrapalha o fechamento */ }
     }
-    let r = fechados.length ? `Tirei do palco: ${fechados.join(', ')}. A conversa de cada um fica salva: a pessoa pode retomar pela gaveta.` : 'Não tirei ninguém.';
+    let r = fechados.length ? `Tirei do palco: ${fechados.join(', ')}. A conversa de cada um fica salva: dá para retomar com retomar_agente (quando a pessoa pedir ou concordar), ou ela pela gaveta Time.` : 'Não tirei ninguém.';
     if (semVolta.length) r += semVolta.length === 1 ? ` A tarefa ${semVolta[0]} estava com quem saiu e não vai voltar: decida o que fazer e marque como entregue no quadro (tarefas).`
       : ` As tarefas ${semVolta.join(', ')} estavam com quem saiu e não vão voltar: decida o que fazer e marque como entregues no quadro (tarefas).`;
     if (falhas.length) r += ` Não consegui fechar: ${falhas.join(', ')}.`;
@@ -2427,7 +2566,7 @@ class Janelas {
     // o statusLine do Claude Code: só os limites do plano (o widget); não é um evento do turno
     if (evento === 'StatusLine') { try { this.usoPlano?.claude(dados.limites); } catch { /* o widget nunca atrapalha */ } return null; }
     if (dados.externo) this.registrarExterno(id, dados.externo);
-    if (evento === 'Stop') { j.teveTurno = true; j.ocupadoAte = 0; }
+    if (evento === 'Stop') { j.teveTurno = true; j.ocupadoAte = 0; j.retomada = null; } // o 1º turno passou: o menu de retomar já não vem
     else if (['UserPromptSubmit', 'PreToolUse', 'PostToolUse'].includes(evento)) j.ocupadoAte = Date.now() + 30_000;
     j.ganchoEm = Date.now();
     // o UserPromptSubmit do pedido interrompido pode chegar depois do Esc: não apaga a interrupção (ela vence

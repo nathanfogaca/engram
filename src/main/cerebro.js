@@ -318,6 +318,10 @@ class Cerebro {
   sessaoEncerrar(id, manter = false) {
     this.q("UPDATE sessoes SET encerrada = COALESCE(encerrada, ?), estado = 'encerrada', manter = ? WHERE id = ?").run(agora(), manter ? 1 : 0, id);
   }
+  /** As janelas encerradas de um palco, da que fechou por último para a mais antiga. */
+  sessoesEncerradas(palco, limite = 300) {
+    return this.q('SELECT * FROM sessoes WHERE encerrada IS NOT NULL AND COALESCE(palco, 1) = ? ORDER BY encerrada DESC, criada DESC LIMIT ?').all(palco, limite).map(r => ({ ...r }));
+  }
   sessoes(limite = 50) { return this.q('SELECT * FROM sessoes ORDER BY criada DESC LIMIT ?').all(limite).map(r => ({ ...r })); }
   sessao(id) { const r = this.q('SELECT * FROM sessoes WHERE id = ?').get(id); return r ? { ...r } : null; }
   registrarEvento(sessao, evento, ferramenta, resumo) {
