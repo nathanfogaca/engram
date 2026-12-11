@@ -143,7 +143,10 @@ class Janelas {
     }
     // MCPs marcados como "liberar sem perguntar" entram inteiros (mcp__<nome>)
     const permitir = [...FERRAMENTAS_TIME.map(f => `mcp__engram__${f}`), ...(this.cfg.permitir || []), ...(this.mcps ? this.mcps.liberados().map(id => `mcp__${id}`) : [])];
-    fs.writeFileSync(this.arquivoGanchos, JSON.stringify({ hooks, permissions: { allow: permitir } }, null, 2));
+    // statusLine: o gancho repassa ao Engram os limites do plano (rate_limits) e mostra o statusLine da pessoa, se ela
+    // tiver um (o --settings do Engram passaria por cima dele)
+    const statusLine = { type: 'command', command: `${comando} StatusLine`, padding: 0 };
+    fs.writeFileSync(this.arquivoGanchos, JSON.stringify({ hooks, statusLine, permissions: { allow: permitir } }, null, 2));
   }
 
   async reconciliar() {
@@ -2421,6 +2424,8 @@ class Janelas {
     const j = this.ativas.get(id);
     if (!j) return;
     const evento = String(dados.evento || '');
+    // o statusLine do Claude Code: só os limites do plano (o widget); não é um evento do turno
+    if (evento === 'StatusLine') { try { this.usoPlano?.claude(dados.limites); } catch { /* o widget nunca atrapalha */ } return null; }
     if (dados.externo) this.registrarExterno(id, dados.externo);
     if (evento === 'Stop') { j.teveTurno = true; j.ocupadoAte = 0; }
     else if (['UserPromptSubmit', 'PreToolUse', 'PostToolUse'].includes(evento)) j.ocupadoAte = Date.now() + 30_000;

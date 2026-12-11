@@ -294,6 +294,22 @@ class Uso {
     return gasto.custo > 0 || !gasto.sem_preco ? gasto.custo : null;
   }
 
+  /** Tokens e respostas de um provedor (todas as janelas dele): hoje e nos últimos 7 dias (o widget do plano). */
+  porProvedor(provedor, agora = new Date()) {
+    const hoje = diaDe(agora), corte = diaDe(new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() - 6));
+    const r = { hoje: { respostas: 0, tokens: 0 }, semana: { respostas: 0, tokens: 0 } };
+    for (const e of this.sessoes.values()) {
+      if (e.provedor !== provedor) continue;
+      for (const [dia, v] of e.dias) {
+        if (dia < corte || dia > hoje) continue;
+        const tk = v.entrada + v.cache_lida + v.cache_escrita + v.saida;
+        r.semana.respostas += v.respostas; r.semana.tokens += tk;
+        if (dia === hoje) { r.hoje.respostas += v.respostas; r.hoje.tokens += tk; }
+      }
+    }
+    return r;
+  }
+
   /** Hoje, somando todas as janelas acompanhadas (o rodapé do painel). */
   hoje(dia = diaDe(new Date())) {
     const t = vazio();

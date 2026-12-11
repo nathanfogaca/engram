@@ -78,8 +78,79 @@ function mandar(corpo, barrar = null) {
   }
 }
 
+/**
+ * statusLine do Claude Code (o Engram o põe no --settings das janelas): manda ao Engram só os números dos limites
+ * do plano (rate_limits: % usado e quando renova) e mostra o statusLine da pessoa, se ela tiver um (o --settings do
+ * Engram passaria por cima dele). Procura como o Claude Code: settings.local.json e settings.json do projeto, depois
+ * o do usuário. O comando dela roda com a mesma entrada, no bash do Git (como o Claude Code no Windows) ou no
+ * shell padrão, por no máximo 3 s.
+ */
+function statusLine(bruto) {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+  let d = {};
+  try { d = JSON.parse(bruto || '{}') || {}; } catch { d = {}; }
+  let saida = '';
+  const feitos = new Set(); // 'engram' e 'dono': cada um conta uma vez (o erro pode vir depois do fim)
+  const pronto = qual => { feitos.add(qual); if (feitos.size === 2) { paraOCli = saida; sair(); } };
+  // 1. os limites, só números
+  const rl = d.rate_limits && typeof d.rate_limits === 'object' ? d.rate_limits : null;
+  const limites = {};
+  if (rl) for (const [k, v] of Object.entries(rl).slice(0, 8)) {
+    if (!v || typeof v !== 'object' || !Number.isFinite(Number(v.used_percentage))) continue;
+    const r = v.resets_at;
+    limites[String(k).slice(0, 40)] = { used_percentage: Number(v.used_percentage), resets_at: typeof r === 'number' ? r : typeof r === 'string' ? r.slice(0, 40) : null };
+  }
+  if (url && token && sessao && Object.keys(limites).length) {
+    const corpo = JSON.stringify({ sessao, evento: 'StatusLine', limites });
+    try {
+      const req = http.request(`${url.replace(/\/$/, '')}/eventos`, {
+        method: 'POST', timeout: 2000,
+        headers: { 'Content-Type': 'application/json', 'X-Engram-Token': token, 'Content-Length': Buffer.byteLength(corpo) },
+      }, res => { res.resume(); res.on('end', () => pronto('engram')); });
+      req.on('error', () => pronto('engram'));
+      req.on('timeout', () => { req.destroy(); });
+      req.end(corpo);
+    } catch { pronto('engram'); }
+  } else pronto('engram');
+  // 2. o statusLine da pessoa
+  const dono = (() => {
+    const proj = [d.workspace?.project_dir, d.workspace?.current_dir, d.cwd].find(x => typeof x === 'string' && x);
+    const base = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+    const arqs = [...(proj ? [path.join(proj, '.claude', 'settings.local.json'), path.join(proj, '.claude', 'settings.json')] : []), path.join(base, 'settings.json')];
+    for (const a of arqs) {
+      try {
+        const s = JSON.parse(fs.readFileSync(a, 'utf8').replace(/^\uFEFF/, ''))?.statusLine;
+        if (s && typeof s.command === 'string' && s.command.trim()) return { comando: s.command, pasta: proj };
+      } catch { /* segue */ }
+    }
+    return null;
+  })();
+  if (!dono || /gancho\.js["']?\s+StatusLine/i.test(dono.comando)) return pronto('dono'); // o próprio Engram: não chama de novo
+  try {
+    const { spawn } = require('node:child_process');
+    const bash = [process.env.CLAUDE_CODE_GIT_BASH_PATH, path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe')]
+      .find(b => process.platform === 'win32' && b && fs.existsSync(b));
+    const filho = bash
+      ? spawn(bash, ['-c', dono.comando], { cwd: dono.pasta || undefined, windowsHide: true })
+      : spawn(dono.comando, { shell: true, cwd: dono.pasta || undefined, windowsHide: true });
+    // a árvore inteira (no Windows, matar o bash deixaria o comando da pessoa vivo, um a cada atualização da linha)
+    const matar = () => { try { if (process.platform === 'win32') spawn('taskkill', ['/pid', String(filho.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); else filho.kill(); } catch { /* segue */ } };
+    const fim = setTimeout(matar, 3000);
+    filho.stdout.on('data', c => { if (saida.length < 65536) saida += c; });
+    filho.on('error', () => { clearTimeout(fim); pronto('dono'); });
+    filho.on('close', () => { clearTimeout(fim); pronto('dono'); });
+    filho.stdin.on('error', () => {});
+    filho.stdin.end(bruto);
+  } catch { pronto('dono'); }
+}
+
 const ultimo = process.argv[process.argv.length - 1];
-if (process.argv.length > 2 && ultimo.trim().startsWith('{')) {
+if (process.argv[2] === 'StatusLine') {
+  let bruto = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', c => { if (bruto.length < 1_000_000) bruto += c; });
+  process.stdin.on('end', () => statusLine(bruto));
+} else if (process.argv.length > 2 && ultimo.trim().startsWith('{')) {
   // Codex (notify): {"type":"agent-turn-complete","thread-id":...}
   if (!url || !token || !sessao) process.exit(0);
   let d = {};

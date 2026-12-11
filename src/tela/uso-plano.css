@@ -1,0 +1,44 @@
+/* Widget do uso do plano: canto superior esquerdo, logo abaixo da barra (top e left vêm do uso-plano.js). */
+.uso-plano { position: fixed; top: 60px; left: 14px; z-index: 29; font-size: 12px; color: var(--texto); }
+.up-pilula {
+  display: flex; align-items: center; gap: 10px; height: 20px; padding: 0 9px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--borda); background: rgb(var(--superficie) / .72); backdrop-filter: blur(10px);
+  color: inherit; font: inherit; font-size: 11.5px; line-height: 1;
+}
+.up-pilula:hover { background: rgb(var(--superficie) / .9); }
+.up-pilula:focus-visible { outline: 2px solid var(--ciano, #6ad); outline-offset: 2px; }
+.up-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.up-item span { color: var(--discreto); }
+.up-item b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.up-item.sem b { color: var(--discreto); font-weight: 400; }
+.up-item.ambar b, .up-janela.ambar b { color: var(--ambar); }
+.up-item.vermelho b, .up-janela.vermelho b { color: var(--perigo); }
+.up-ponto { width: 7px; height: 7px; border-radius: 50%; background: var(--cor); box-shadow: 0 0 6px var(--cor); flex: none; }
+.up-seta { color: var(--discreto); font-size: 10px; }
+
+.up-cartao {
+  margin-top: 6px; width: 330px; max-height: calc(100vh - 140px); overflow: auto; padding: 12px 14px;
+  border-radius: 14px; border: 1px solid var(--borda); background: rgb(var(--superficie) / .97);
+  box-shadow: 0 18px 50px rgb(0 0 0 / .45);
+}
+.up-titulo { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.up-titulo span { font-weight: 600; font-size: 13px; }
+.up-titulo small, .up-nota, .up-sem, .up-visto, .up-plano { color: var(--discreto); }
+.up-cli { padding: 8px 0; border-top: 1px solid var(--borda); }
+.up-cli header { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+.up-cli header strong { font-size: 12.5px; }
+.up-visto { margin-left: auto; font-size: 11px; }
+.up-plano { font-size: 11px; }
+.up-cli > .up-janela, .up-cli > .up-sem { margin-left: 13px; }
+.up-cli > .up-janela + .up-janela { margin-top: 4px; }
+.up-sd { color: var(--discreto); font-size: 11px; }
+.up-janela { display: grid; grid-template-columns: 50px 1fr auto; align-items: center; column-gap: 7px; }
+.up-janela small { grid-column: 2 / 4; margin-top: 1px; color: var(--discreto); font-size: 10.5px; }
+.up-janela b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.up-rot { color: var(--discreto); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.up-trilho { height: 5px; border-radius: 3px; background: rgb(var(--tinta) / .12); overflow: hidden; }
+.up-trilho i { display: block; height: 100%; border-radius: 3px; background: var(--cor); }
+.up-janela.ambar .up-trilho i { background: var(--ambar); }
+.up-janela.vermelho .up-trilho i { background: var(--perigo); }
+.up-sem { font-size: 11px; margin: 0; }
+.up-nota { font-size: 10.5px; margin: 8px 0 0; line-height: 1.4; }

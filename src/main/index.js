@@ -23,7 +23,7 @@ const { criarRotas } = require('./rotas');
 const { Arquivos } = require('./arquivos');
 const { Atualizador } = require('./atualizacao');
 const { Cofre } = require('./cofre');
-const { Provedores } = require('./provedores');
+const { Provedores, rodar: rodarCli } = require('./provedores');
 const { Mcps } = require('./mcps');
 const { Skills } = require('./skills');
 const { Codigo } = require('./codigo');
@@ -38,6 +38,7 @@ const { Tarefas } = require('./tarefas');
 const { Diario } = require('./diario');
 const { Cenas } = require('./cenas');
 const { Uso } = require('./uso');
+const { UsoPlano } = require('./uso-plano');
 const { Celular } = require('./celular');
 
 const TELA = path.resolve(__dirname, '..', 'tela');
@@ -127,6 +128,10 @@ async function iniciarNucleo() {
   const cenas = new Cenas({ db, cfg, janelas, automacoes, avisar });
   janelas.cenas = cenas; // a ferramenta aplicar_template do maestro
   janelas.uso = new Uso(cfg);
+  // o widget do uso do plano de cada CLI (Claude pelo statusLine, Codex pelo rollout, agy usage, opencode.db)
+  janelas.usoPlano = new UsoPlano({ provedores, uso: janelas.uso, avisar, rodar: rodarCli, registrar: config.registrar, arquivo: path.join(c.dados, 'uso-plano-claude.json') });
+  janelas.usoPlano.iniciar();
+  app.on('before-quit', () => janelas.usoPlano.parar());
   const extensoes = new Extensoes({ dados: c.dados, cfg, salvarConfig: config.salvar, avisar, registrar: config.registrar });
   const previa = new Previa({ codigo, arquivos: janelas.arquivos, avisar, registrar: config.registrar });
   try { await previa.iniciar(); } catch (e) { config.registrar(`prévias: o servidor local não abriu (${e.message})`); }
