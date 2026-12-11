@@ -17,8 +17,9 @@ const PERMITIDAS = [
     provedores: ['claude'],
     descricao: 'o Claude Code perguntando, ao retomar uma conversa grande, se volta a conversa inteira ou um resumo dela',
     reconhece: p => /Resuming the full session uses a lot of your usage limits/i.test(textoDa(p)),
-    // na tela do Nathan (10/12): "1. Resume from summary / 2. Resume full session / 3. Don't ask again"; no binário
-    // 2.1.345 os rótulos também aparecem como "Resume from summary (instant, recommended)" e "Resume full session as-is".
+    // a tela real (Claude Code 2.1.345, dev-2/financeiro/revisor-dev em 10/12), em cima "This session is 4h 33m old
+    // and 364.2k tokens.": "> 1. Resume from summary (instant, recommended) / 2. Resume full session as-is /
+    // 3. Don't ask again" e "enter to confirm · esc to cancel". As regex ancoram só o começo do rótulo (a linha pode quebrar).
     // A 3 grava a resposta na configuração global do Claude (autoCompactOfferAnswer): é só da pessoa.
     todas: [/^Resume from summary\b/i, /^Resume full session\b/i, /^Don['’]t ask (me )?again\b/i],
     permitidas: [
