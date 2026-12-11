@@ -17,7 +17,10 @@ const PERMITIDAS = [
     provedores: ['claude'],
     descricao: 'o Claude Code perguntando, ao retomar uma conversa grande, se volta a conversa inteira ou um resumo dela',
     reconhece: p => /Resuming the full session uses a lot of your usage limits/i.test(textoDa(p)),
-    todas: [/^Resume from summary\b/i, /^Resume full session\b/i, /^Don['’]t ask again\b/i],
+    // na tela do Nathan (10/12): "1. Resume from summary / 2. Resume full session / 3. Don't ask again"; no binário
+    // 2.1.345 os rótulos também aparecem como "Resume from summary (instant, recommended)" e "Resume full session as-is".
+    // A 3 grava a resposta na configuração global do Claude (autoCompactOfferAnswer): é só da pessoa.
+    todas: [/^Resume from summary\b/i, /^Resume full session\b/i, /^Don['’]t ask (me )?again\b/i],
     permitidas: [
       { nome: 'resumo', rotulo: /^Resume from summary\b/i, explica: 'retoma de um resumo da conversa (gasta menos do plano)' },
       { nome: 'inteira', rotulo: /^Resume full session\b/i, explica: 'retoma a conversa inteira (gasta mais do plano)' },
