@@ -129,7 +129,7 @@ async function iniciarNucleo() {
   janelas.cenas = cenas; // a ferramenta aplicar_template do maestro
   janelas.uso = new Uso(cfg);
   // o widget do uso do plano de cada CLI (Claude pelo statusLine, Codex pelo rollout, agy usage, opencode.db)
-  janelas.usoPlano = new UsoPlano({ provedores, uso: janelas.uso, avisar, rodar: rodarCli, registrar: config.registrar });
+  janelas.usoPlano = new UsoPlano({ provedores, uso: janelas.uso, avisar, rodar: rodarCli, registrar: config.registrar, arquivo: path.join(c.dados, 'uso-plano-claude.json') });
   janelas.usoPlano.iniciar();
   app.on('before-quit', () => janelas.usoPlano.parar());
   const extensoes = new Extensoes({ dados: c.dados, cfg, salvarConfig: config.salvar, avisar, registrar: config.registrar });

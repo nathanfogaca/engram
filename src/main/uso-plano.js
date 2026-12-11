@@ -153,7 +153,7 @@ class UsoPlano {
    * provedores: para achar o agy e saber o que está instalado; uso: o medidor (tokens por provedor);
    * avisar: o aviso ao vivo para a tela ({ tipo: 'uso-plano' }).
    */
-  constructor({ provedores, uso, avisar, rodar, registrar }) {
+  constructor({ provedores, uso, avisar, rodar, registrar, arquivo = null }) {
     this.provedores = provedores;
     this.uso = uso;
     this.avisar = avisar || (() => {});
@@ -164,6 +164,13 @@ class UsoPlano {
     this.rodando = new Set();
     this.agyExe = undefined; // cache do caminho do agy (acharNoPath é síncrono)
     this.timers = [];
+    // o último rate_limits do Claude fica num arquivo: ao reabrir o Engram, o widget mostra o de antes (com o
+    // "visto há") até a próxima resposta de uma janela Claude. Só números e a hora.
+    this.arquivo = arquivo;
+    try {
+      const salvo = arquivo ? JSON.parse(fs.readFileSync(arquivo, 'utf8')) : null;
+      if (salvo?.limites && typeof salvo.visto === 'string' && janelasDoClaude(salvo.limites).length) this.dados.claude = { limites: salvo.limites, visto: salvo.visto };
+    } catch { /* sem arquivo (ou estragado): espera a primeira resposta */ }
   }
 
   iniciar() {
@@ -187,8 +194,12 @@ class UsoPlano {
   claude(limites) {
     const janelas = janelasDoClaude(limites);
     if (!janelas.length) return;
-    const antes = JSON.stringify(this.dados.claude?.janelas);
-    this.dados.claude = { janelas, visto: new Date().toISOString() };
+    const antes = JSON.stringify(janelasDoClaude(this.dados.claude?.limites));
+    // só os números que o janelasDoClaude usa (o gancho já manda só used_percentage e resets_at)
+    const so = Object.fromEntries(Object.entries(limites).filter(([, v]) => v && typeof v === 'object')
+      .slice(0, 8).map(([k, v]) => [String(k).slice(0, 40), { used_percentage: Number(v.used_percentage), resets_at: v.resets_at }]));
+    this.dados.claude = { limites: so, visto: new Date().toISOString() };
+    if (this.arquivo) fs.writeFile(this.arquivo, JSON.stringify(this.dados.claude), () => { /* fica para a próxima */ });
     if (JSON.stringify(janelas) !== antes) this.mudou();
   }
 
@@ -257,7 +268,7 @@ class UsoPlano {
     const oc = this.dados.opencode;
     return {
       clis: [
-        { id: 'claude', nome: 'Claude', janelas: this.dados.claude?.janelas || [], visto: this.dados.claude?.visto || null, tokens: this.tokensDo('claude'),
+        { id: 'claude', nome: 'Claude', janelas: janelasDoClaude(this.dados.claude?.limites), visto: this.dados.claude?.visto || null, tokens: this.tokensDo('claude'),
           semDado: this.dados.claude ? null : 'aparece depois da primeira resposta de uma janela Claude no Engram' },
         { id: 'codex', nome: 'Codex', janelas: this.dados.codex?.janelas || [], visto: this.dados.codex?.visto || null, plano: this.dados.codex?.plano || null, tokens: this.tokensDo('codex'),
           semDado: this.dados.codex ? null : 'nenhuma sessão do Codex com limites gravados' },
