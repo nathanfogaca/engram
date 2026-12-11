@@ -25,7 +25,7 @@ const OCUPADO_ESTADO = new Set(['pensando', 'trabalhando']);
 // agentes em que o maestro pode interromper: o Esc para o turno e o Engram percebe, e o gancho do Claude diz quando o turno
 // foi digitado direto pela pessoa. O Codex fica de fora até ser provado com um agente de verdade (0.9.3).
 const INTERROMPE = new Set(['claude']);
-const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'remover_agente', 'interromper', 'aplicar_template', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
+const FERRAMENTAS_TIME = ['equipe', 'palco', 'tarefas', 'enviar', 'ver_tela', 'criar_agente', 'ligar', 'desligar', 'organizar_palco', 'renomear', 'remover_agente', 'retomar_agente', 'interromper', 'aplicar_template', 'criar_setor', 'editar_setor', 'remover_setor', 'entregar_arquivo', 'fluxos', 'fluxo_desenhar', 'fluxo_marcar', 'ajustes', 'ajustar', 'pedir_segredo'];
 // as cores dos setores, as mesmas da tela (src/tela/js/setores.js)
 const CORES_SETOR = { violeta: '#8b7bff', ciano: '#38d6f5', magenta: '#e879f9', ambar: '#ffc857', verde: '#4ade9f', coral: '#ff7a6b' };
 const PESSOA = 'pessoa'; // remetente das mensagens que a pessoa digita na vista Conversa
@@ -2035,6 +2035,63 @@ class Janelas {
    * O maestro tira agentes do palco dele, como a pessoa faz no × do cartão: a janela fecha e a conversa fica salva.
    * Ou fecha todos os pedidos ou nenhum. Quem está no meio de um trabalho (ou esperando a pessoa) só sai com a confirmação dela.
    */
+  /**
+   * As janelas encerradas do palco que o maestro pode retomar: a mais recente de cada nome. As outras com o mesmo
+   * nome são conversas mais antigas, e um nome que já está aberto no Engram não entra (retomar o criaria como "nome 2").
+   */
+  retomaveis(de) {
+    const palco = this.cerebro.palcoDe(de);
+    const abertos = new Set([...this.ativas.keys(), ...(this.abrindo || [])].map(i => (this.cerebro.sessao(i)?.nome || '').toLowerCase()));
+    const vistos = new Set(), lista = [];
+    for (const s of this.cerebro.sessoesEncerradas(palco)) {
+      const k = String(s.nome || '').toLowerCase();
+      if (!k || vistos.has(k)) continue;
+      vistos.add(k);
+      if (abertos.has(k) || s.papel === 'maestro' || this.ativas.has(s.id)) continue;
+      lista.push(s);
+    }
+    return lista;
+  }
+
+  /** retomar_agente: sem nomes, lista as encerradas do palco; com nomes, reabre cada uma com a mesma conversa. */
+  async retomarAgentes(de, nomes) {
+    if (!this.ehMaestro(de)) return 'Só o maestro retoma agentes. Peça à pessoa (ela retoma pela gaveta Time).';
+    const lista = (Array.isArray(nomes) ? nomes : nomes == null ? [] : [nomes]).map(n => String(n ?? '').trim()).filter(Boolean);
+    const podem = this.retomaveis(de);
+    const quando = s => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(s.encerrada || ''); return m ? `${m[3]}/${m[2]} ${m[4]}:${m[5]}` : '?'; };
+    const linha = s => {
+      const d = this.descricao(s.id);
+      return `- ${s.nome} (${d.papel}, ${d.agente}${d.modelo ? `, ${d.modelo}` : ''}), fechou em ${quando(s)}`;
+    };
+    if (!lista.length) {
+      if (!podem.length) return 'Não há janela encerrada para retomar no seu palco.';
+      const mostra = podem.slice(0, 40);
+      return `Janelas encerradas no seu palco (a mais recente de cada nome; quem já está aberto não aparece):\n${mostra.map(linha).join('\n')}`
+        + `${podem.length > mostra.length ? `\n(e mais ${podem.length - mostra.length} mais antigas)` : ''}`
+        + '\nPara retomar: retomar_agente com agentes: ["nome", ...]. Só quando a pessoa pedir ou concordar.';
+    }
+    const palco = this.cerebro.palcoDe(de);
+    const feitos = [], falhas = [], avisos = [];
+    const pedidos = [...new Set(lista.map(n => n.toLowerCase()))];
+    for (const n of pedidos) {
+      const s = podem.find(x => x.nome.toLowerCase() === n);
+      if (!s) {
+        const aberta = this.achar(n);
+        falhas.push(aberta ? `${this.nomeDe(aberta)} já está aberto` : `não há janela encerrada chamada "${n}" no seu palco`);
+        continue;
+      }
+      try {
+        const info = await this.abrir({ nome: s.nome, modelo: s.modelo || '', papel: s.papel || 'livre', provedor: s.provedor || 'claude', retomar: s.id, palco });
+        feitos.push(info.nome);
+        if (info.conversa_nova) avisos.push(`${info.nome} não tinha conversa gravada para retomar e começou uma nova`);
+      } catch (e) { falhas.push(`${s.nome} (${e.message})`); }
+    }
+    let r = feitos.length ? `Retomei: ${feitos.join(', ')}, com a mesma conversa e as ligações de antes.` : 'Não retomei ninguém.';
+    if (avisos.length) r += ` Atenção: ${avisos.join('; ')}.`;
+    if (falhas.length) r += ` Não deu: ${falhas.join('; ')}.${feitos.length ? '' : ' Veja os nomes com retomar_agente sem agentes.'}`;
+    return r;
+  }
+
   removerAgentes(de, nomes, confirmarOcupados = false, confirmarRevisao = false) {
     if (!this.ehMaestro(de)) return 'Só o maestro tira agentes do palco. Peça à pessoa (ela fecha no × do cartão).';
     const palco = this.cerebro.palcoDe(de);
@@ -2087,7 +2144,7 @@ class Janelas {
       try { (this.tirados ??= new Set()).add(id); this.fechar(id); fechados.push(nome); } catch (e) { this.tirados.delete(id); falhas.push(`${nome} (${e.message})`); continue; }
       try { semVolta.push(...(this.tarefas?.janelaFechada(de, id) || [])); } catch { /* o quadro nunca atrapalha o fechamento */ }
     }
-    let r = fechados.length ? `Tirei do palco: ${fechados.join(', ')}. A conversa de cada um fica salva: a pessoa pode retomar pela gaveta.` : 'Não tirei ninguém.';
+    let r = fechados.length ? `Tirei do palco: ${fechados.join(', ')}. A conversa de cada um fica salva: dá para retomar com retomar_agente (quando a pessoa pedir ou concordar), ou ela pela gaveta Time.` : 'Não tirei ninguém.';
     if (semVolta.length) r += semVolta.length === 1 ? ` A tarefa ${semVolta[0]} estava com quem saiu e não vai voltar: decida o que fazer e marque como entregue no quadro (tarefas).`
       : ` As tarefas ${semVolta.join(', ')} estavam com quem saiu e não vão voltar: decida o que fazer e marque como entregues no quadro (tarefas).`;
     if (falhas.length) r += ` Não consegui fechar: ${falhas.join(', ')}.`;
