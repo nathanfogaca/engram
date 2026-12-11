@@ -373,6 +373,8 @@ class Janelas {
     j.arquivosAssinatura = this.arquivos.assinatura(id);
     j.pasta = cwd;
     j.conversaNova = !continuar; // conversa que começa agora: as linhas do cérebro valem desde o início dela
+    // conversa do Claude retomada: o menu "Resuming the full session…" o Engram responde sozinho (responderRetomada)
+    if (continuar && provedor === 'claude') j.retomada = { faixa: this.uso?.resumo(id)?.faixa || null };
     this.ativas.set(id, j);
     // o palco do cartão: o de quem o criou (o maestro), o que a tela pediu, o da janela retomada ou o que a tela mostra
     const noPalco = ligarA && this.cerebro.sessao(ligarA) ? this.cerebro.palcoDe(ligarA) : palcoValido(palco) || anterior?.palco || this.cerebro.palcoAtual();
@@ -941,6 +943,7 @@ class Janelas {
     const agora = Date.now();
     const tela = j.tela.texto(40);
     const lida = lerPergunta(tela);
+    if (lida && j.retomada && !j.retomada.respondida) this.responderRetomada(id, j, lida).catch(() => {});
     const trabalhando = () => TRABALHANDO.test(tela.split('\n').slice(-8).join('\n'));
     const mudar = (estado, pergunta) => {
       j.estado = estado;
@@ -1049,6 +1052,49 @@ class Janelas {
       this.cerebro.sessaoEstado(id, j.estado);
     }
     this.avisar({ tipo: 'evento', sessao_id: id, evento: 'Pergunta', estado: j.estado, pergunta: null, toques: [] });
+  }
+
+  /**
+   * Janela do Claude que o Engram retomou, parada no menu "Resuming the full session…" (o item retomar-conversa do
+   * destravar.js; nada de outro reconhecedor): o Engram responde UMA vez. Resumo se a conversa está na faixa
+   * "renovar"; inteira abaixo dela ou sem medida (o que o Claude faria sem perguntar). Se não der certo, a pergunta
+   * fica no cartão para a pessoa, ou para o destravar_janela do maestro.
+   */
+  async responderRetomada(id, j, lida) {
+    const r = destravar.reconhecer(lida, j.provedor);
+    if (!r || r.item.id !== 'retomar-conversa') return;
+    const faixa = this.faixaDaRetomada(id, j);
+    if (faixa === undefined) return; // ainda lendo a conversa: decide na próxima volta
+    j.retomada.respondida = true;
+    const o = r.opcoes.find(x => x.nome === (faixa === 'renovar' ? 'resumo' : 'inteira'));
+    if (!o) return;
+    const mesma = q => { const r2 = destravar.reconhecer(q, j.provedor); return !!r2 && r2.item === r.item && r2.opcoes.find(x => x.nome === o.nome)?.n === o.n; };
+    const nome = this.nomeDe(id);
+    const porque = faixa === 'renovar' ? 'conversa na faixa renovar' : faixa ? `conversa na faixa ${faixa === 'ok' ? 'ok' : 'atenção'}` : 'sem medida da conversa';
+    try { await this.responder(id, { opcao: o.n, conferir: mesma }); } catch (e) {
+      require('./config').registrar(`${nome}: não respondi o menu de retomar do Claude (${e.message}); fica para a pessoa`);
+      return;
+    }
+    require('./config').registrar(`${nome}: o Claude perguntou como retomar; respondi ${o.nome} (${porque})`);
+    try { this.tarefas?.diario?.registrar({ de: 'Engram', para: nome, estado: 'destravou', resumo: `retomar-conversa: ${o.nome} (${porque})` }); } catch { /* o diário nunca atrapalha */ }
+    this.avisar({ tipo: 'aviso', texto: `${nome}: o Claude perguntou como retomar; respondi ${o.nome === 'resumo' ? 'resumo' : 'conversa inteira'} (${porque})` });
+  }
+
+  /**
+   * A faixa da conversa retomada: a medida da conversa que a janela está lendo agora (o medidor lê o .jsonl todo ao
+   * retomar); se ele ainda não terminou, espera até 10 s (undefined); depois disso, a faixa de quando ela foi aberta,
+   * ou null (sem medida).
+   */
+  faixaDaRetomada(id, j) {
+    const e = this.uso?.sessoes.get(id);
+    let lido = false;
+    if (e && j.conversa && e.caminho === j.conversa) {
+      try { lido = !e.lendo && !e.incompleto && e.lido >= fs.statSync(j.conversa).size; } catch { lido = false; }
+      if (lido && e.contexto > 0) return this.uso.faixa(e.contexto);
+    }
+    j.retomada.vistaEm ||= Date.now();
+    if (!lido && Date.now() - j.retomada.vistaEm < 10_000) return undefined;
+    return j.retomada.faixa || null;
   }
 
   /** Agentes sem ganchos (Codex, Gemini, OpenCode): o estado sai da tela e do aviso de fim de turno. */
@@ -2515,7 +2561,7 @@ class Janelas {
     if (!j) return;
     const evento = String(dados.evento || '');
     if (dados.externo) this.registrarExterno(id, dados.externo);
-    if (evento === 'Stop') { j.teveTurno = true; j.ocupadoAte = 0; }
+    if (evento === 'Stop') { j.teveTurno = true; j.ocupadoAte = 0; j.retomada = null; } // o 1º turno passou: o menu de retomar já não vem
     else if (['UserPromptSubmit', 'PreToolUse', 'PostToolUse'].includes(evento)) j.ocupadoAte = Date.now() + 30_000;
     j.ganchoEm = Date.now();
     // o UserPromptSubmit do pedido interrompido pode chegar depois do Esc: não apaga a interrupção (ela vence
