@@ -199,8 +199,25 @@ class UsoPlano {
     const so = Object.fromEntries(Object.entries(limites).filter(([, v]) => v && typeof v === 'object')
       .slice(0, 8).map(([k, v]) => [String(k).slice(0, 40), { used_percentage: Number(v.used_percentage), resets_at: v.resets_at }]));
     this.dados.claude = { limites: so, visto: new Date().toISOString() };
-    if (this.arquivo) fs.writeFile(this.arquivo, JSON.stringify(this.dados.claude), () => { /* fica para a próxima */ });
-    if (JSON.stringify(janelas) !== antes) this.mudou();
+    const mudouAgora = JSON.stringify(janelas) !== antes;
+    this.guardarClaude(mudouAgora);
+    if (mudouAgora) this.mudou();
+  }
+
+  /**
+   * Grava o último % do Claude: quando os números mudam, ou no máximo a cada 60 s (o "visto há" depois de
+   * reabrir fica no máximo 1 min mais velho). Uma gravação por vez: com várias janelas respondendo, a de
+   * agora fica pendente e sai quando a anterior terminar.
+   */
+  guardarClaude(mudou) {
+    if (!this.arquivo) return;
+    if (!mudou && Date.now() - (this.guardadoEm || 0) < 60_000) return;
+    if (this.guardando) { this.guardarDepois = true; return; }
+    this.guardando = true; this.guardadoEm = Date.now();
+    fs.writeFile(this.arquivo, JSON.stringify(this.dados.claude), () => {
+      this.guardando = false;
+      if (this.guardarDepois) { this.guardarDepois = false; this.guardarClaude(true); }
+    });
   }
 
   async lerCodex() {
