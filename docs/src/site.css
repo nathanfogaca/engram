@@ -191,8 +191,13 @@ svg { flex: none; }
 .download-panel { position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr .65fr; align-items: center; overflow: clip; min-height: 300px; padding: clamp(22px, 4.7vw, 62px); border: 1px solid #534d80; border-radius: 13px; background: radial-gradient(ellipse at 91% 54%, #38d6f51f, transparent 57%), radial-gradient(ellipse at 78% 31%, #8b7bff30, transparent 73%), var(--panel); }
 .download-copy { position: relative; z-index: 1; }
 .download-panel .button-row { margin-top: 21px; }
-.download-panel .download-copy > p.download-note { max-width: 62ch; margin-top: 16px; font-size: 13.5px; }
-.download-note code { padding: 2px 6px; border: 1px solid var(--line-bright); border-radius: 5px; font: 500 12px/1.5 var(--mono); white-space: nowrap; }
+.terminal-install { max-width: 620px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line-bright); }
+.terminal-install > .mono { color: var(--cyan); }
+.terminal-line { display: flex; align-items: stretch; gap: 8px; margin-top: 9px; }
+.terminal-line pre { flex: 1; min-width: 0; margin: 0; padding: 12px 14px; overflow-x: auto; border: 1px solid var(--line-bright); border-radius: 8px; background: #05070d; color: var(--white); font: 500 13px/1.6 var(--mono); white-space: pre; }
+.terminal-line .button { flex: none; min-height: 0; }
+.terminal-install .download-note { margin-top: 11px; color: var(--muted); font-size: 13.5px; text-wrap: pretty; }
+.terminal-install .download-note a { color: var(--white); text-decoration: underline; text-decoration-color: #ac9dff; text-underline-offset: 3px; }
 .orbit { position: relative; min-height: 220px; display: grid; place-items: center; }
 .orbit > div { position: absolute; width: min(98%, 285px); aspect-ratio: 1; border-radius: 50%; border: 1px solid #9ceaff4a; transform: rotate(-24deg) scaleY(.58); }
 .orbit > div:nth-child(2) { transform: rotate(31deg) scaleY(.67); }

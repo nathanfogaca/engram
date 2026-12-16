@@ -51,14 +51,70 @@
 
 <p align="center"><sub>Todas as versões ficam em <a href="https://github.com/nathanfogaca/engram/releases">Releases</a>. As novas chegam sozinhas: o app avisa e atualiza sem derrubar os agentes. No Linux instalado pelo <code>.deb</code>, a atualização pede a senha de administrador e por isso só instala quando você clica.</sub></p>
 
+### Instalar pelo terminal (Linux)
+
+Um comando só, em qualquer distribuição:
+
+```bash
+curl -fsSL https://nathanfogaca.github.io/engram/instalar.sh | bash
+```
+
+- **Ubuntu, Debian, Mint e parentes:** baixa o `.deb` e instala com o `apt`. O Engram entra no menu e vira o comando `engram`.
+- **Arch, Manjaro, Fedora e as demais:** baixa o AppImage para `~/.local/bin/engram`, instala o que faltar para ele abrir (FUSE 2; no Arch, também `gtk3`, `nss` e `alsa-lib`) e cria o atalho no menu.
+- Rodar de novo atualiza. Para tirar: `curl -fsSL https://nathanfogaca.github.io/engram/instalar.sh | bash -s -- --remover`.
+
+Testado no Ubuntu 26.04 e no Arch Linux. Se preferir fazer na mão:
+
+<details>
+<summary><b>Ubuntu, Debian e Mint</b> (apt)</summary>
+
+```bash
+wget https://github.com/nathanfogaca/engram/releases/latest/download/Engram-linux-x64.deb
+sudo apt install ./Engram-linux-x64.deb
+engram
+```
+
+Para tirar: `sudo apt remove engram`.
+
+</details>
+
+<details>
+<summary><b>Arch, Manjaro e EndeavourOS</b> (pacman)</summary>
+
+```bash
+sudo pacman -S --needed fuse2 gtk3 nss alsa-lib
+mkdir -p ~/.local/bin
+curl -L -o ~/.local/bin/engram https://github.com/nathanfogaca/engram/releases/latest/download/Engram-linux-x64.AppImage
+chmod +x ~/.local/bin/engram
+~/.local/bin/engram
+```
+
+Assim o Engram abre pelo terminal; o atalho no menu quem cria é o comando único lá de cima. Para tirar: `rm ~/.local/bin/engram`. Ainda não há pacote no AUR.
+
+</details>
+
+<details>
+<summary><b>Fedora e outras</b> (AppImage)</summary>
+
+```bash
+sudo dnf install fuse-libs        # o FUSE 2; em outras distribuições o pacote se chama fuse2 ou libfuse2
+mkdir -p ~/.local/bin
+curl -L -o ~/.local/bin/engram https://github.com/nathanfogaca/engram/releases/latest/download/Engram-linux-x64.AppImage
+chmod +x ~/.local/bin/engram
+~/.local/bin/engram
+```
+
+Este caminho ainda não foi testado no Fedora.
+
+</details>
+
 **Antes de começar**, tenha pelo menos um agente pronto: [Claude Code](https://claude.com/claude-code) ou [Codex](https://developers.openai.com/codex) instalado e com login feito. O Engram usa a sua assinatura; chave de API é opcional, em **Ajustes → Contas**.
 
 <details>
 <summary><b>Primeira vez</b> (o instalador ainda não tem certificado de assinatura)</summary>
 
 - Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**.
-- No Linux com o `.deb`: `sudo apt install ./Engram-linux-x64.deb`. O Engram aparece no menu de aplicativos.
-- No Linux com o AppImage: `chmod +x Engram-linux-x64.AppImage` e depois `./Engram-linux-x64.AppImage`. Se o sistema reclamar de FUSE, instale o `libfuse2` (no Ubuntu 24.04 em diante, `libfuse2t64`).
+- No Linux, o caminho mais curto é o comando de [Instalar pelo terminal](#instalar-pelo-terminal-linux). Se baixou o AppImage pelo navegador e ele reclamar de FUSE, instale o `libfuse2` (no Ubuntu 24.04 em diante, `libfuse2t64`; no Arch, `fuse2`).
 - Na primeira abertura, um guia leva você pelo tema, pelas contas e pelo agente padrão, e já monta o primeiro time.
 
 </details>

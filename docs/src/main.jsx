@@ -8,6 +8,7 @@ const download = `${github}/releases/latest/download/Engram-windows-x64.exe`;
 const downloadDeb = `${github}/releases/latest/download/Engram-linux-x64.deb`;
 const downloadAppImage = `${github}/releases/latest/download/Engram-linux-x64.AppImage`;
 // quem chega de um Linux de mesa vê o botão principal apontando para os pacotes de Linux
+const installCommand = "curl -fsSL https://nathanfogaca.github.io/engram/instalar.sh | bash";
 const noLinux = typeof navigator !== "undefined" && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 const integrations = [
   ["Claude Code", "claude-code.png"],
@@ -256,6 +257,19 @@ function Setup({ open }) {
   </section>;
 }
 
+function TerminalInstall() {
+  const [copied, setCopied] = useState(false);
+  const copy = () => navigator.clipboard?.writeText(installCommand).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }).catch(() => {});
+  return <div className="terminal-install">
+    <p className="mono">Linux pelo terminal</p>
+    <div className="terminal-line">
+      <pre tabIndex="0"><code>{installCommand}</code></pre>
+      <button type="button" className="button" onClick={copy} aria-live="polite">{copied ? "Copiado" : "Copiar"}</button>
+    </div>
+    <p className="download-note">No Ubuntu, Debian e Mint, instala o .deb pelo apt. No Arch, Manjaro, Fedora e nas demais, instala o AppImage, o que faltar para ele abrir e o atalho no menu. <a href={`${github}#instalar-pelo-terminal-linux`} target="_blank" rel="noopener">Ver o passo a passo manual</a></p>
+  </div>;
+}
+
 function Download() {
   return <section className="wrap section" id="baixar">
     <div className="download-panel">
@@ -269,7 +283,7 @@ function Download() {
           <a className="button" href={downloadAppImage}><Icon name="download" /> Linux (AppImage)</a>
           <a className="button button-quiet" href={`${github}/releases`} target="_blank" rel="noopener">Todas as versões <Icon name="external" size={16} /></a>
         </div>
-        <p className="download-note">No Ubuntu, Debian e Mint, baixe o .deb e instale com <code>sudo apt install ./Engram-linux-x64.deb</code>. Nas outras distribuições, baixe o AppImage, marque como executável e abra.</p>
+        <TerminalInstall />
       </div>
       <div className="orbit" aria-hidden="true"><div /><div /><div /><img src="img/engram.png" alt="" width="144" height="144" data-pulse="" /></div>
     </div>
