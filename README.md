@@ -14,6 +14,7 @@
 <p align="center">
   <a href="https://github.com/nathanfogaca/engram/releases/latest"><img alt="Versão mais recente" src="https://img.shields.io/github/v/release/nathanfogaca/engram?label=vers%C3%A3o&color=7c5cff"></a>
   <img alt="Windows 10 e 11" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-0078D4?logo=windows&logoColor=white">
+  <img alt="Linux: AppImage e .deb" src="https://img.shields.io/badge/Linux-AppImage%20%C2%B7%20.deb-FCC624?logo=linux&logoColor=black">
   <img alt="Claude Code e Codex" src="https://img.shields.io/badge/agentes-Claude%20Code%20%C2%B7%20Codex-d97757">
   <img alt="Electron 44" src="https://img.shields.io/badge/Electron-44-47848F?logo=electron&logoColor=white">
 </p>
@@ -36,11 +37,19 @@
       <a href="https://github.com/nathanfogaca/engram/releases/latest/download/Engram-windows-x64.exe"><b>Baixar o instalador</b></a><br>
       <sub><code>.exe</code> · instala só para o seu usuário</sub>
     </td>
+    <td align="center" width="420">
+      <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.16.0/icons/linux/linux-original.svg" height="56" alt="Linux"><br>
+      <b>Linux</b><br>
+      Ubuntu, Debian, Mint e outras · 64 bits<br>
+      <img alt="Versão mais recente" src="https://img.shields.io/github/v/release/nathanfogaca/engram?label=&color=7c5cff&style=flat-square"><br><br>
+      <a href="https://github.com/nathanfogaca/engram/releases/latest/download/Engram-linux-x64.deb"><b>Baixar o .deb</b></a> · <a href="https://github.com/nathanfogaca/engram/releases/latest/download/Engram-linux-x64.AppImage"><b>Baixar o AppImage</b></a><br>
+      <sub><code>.deb</code> para Ubuntu, Debian e Mint · <code>AppImage</code> para as demais</sub>
+    </td>
   </tr>
 </table>
 </div>
 
-<p align="center"><sub>Todas as versões ficam em <a href="https://github.com/nathanfogaca/engram/releases">Releases</a>. As novas chegam sozinhas: o app avisa e atualiza sem derrubar os agentes.</sub></p>
+<p align="center"><sub>Todas as versões ficam em <a href="https://github.com/nathanfogaca/engram/releases">Releases</a>. As novas chegam sozinhas: o app avisa e atualiza sem derrubar os agentes. No Linux instalado pelo <code>.deb</code>, a atualização pede a senha de administrador e por isso só instala quando você clica.</sub></p>
 
 **Antes de começar**, tenha pelo menos um agente pronto: [Claude Code](https://claude.com/claude-code) ou [Codex](https://developers.openai.com/codex) instalado e com login feito. O Engram usa a sua assinatura; chave de API é opcional, em **Ajustes → Contas**.
 
@@ -48,6 +57,8 @@
 <summary><b>Primeira vez</b> (o instalador ainda não tem certificado de assinatura)</summary>
 
 - Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**.
+- No Linux com o `.deb`: `sudo apt install ./Engram-linux-x64.deb`. O Engram aparece no menu de aplicativos.
+- No Linux com o AppImage: `chmod +x Engram-linux-x64.AppImage` e depois `./Engram-linux-x64.AppImage`. Se o sistema reclamar de FUSE, instale o `libfuse2` (no Ubuntu 24.04 em diante, `libfuse2t64`).
 - Na primeira abertura, um guia leva você pelo tema, pelas contas e pelo agente padrão, e já monta o primeiro time.
 
 </details>
@@ -142,7 +153,7 @@ O projeto em blocos ligados, no estilo do n8n: tela, rota, tratamento, banco. Um
   <tr>
     <td width="33%"><img src=".github/midia/mcps.webp" alt="A área de MCPs"><br><sub><b>MCPs.</b> Cadastre, teste e escolha para quais agentes cada servidor vale. Traga os que já estão no Claude Code e no Codex.</sub></td>
     <td width="33%"><img src=".github/midia/skills.webp" alt="O editor de skills"><br><sub><b>Skills.</b> Biblioteca de SKILL.md com editor e prévia ao vivo. Importe <code>.zip</code> ou <code>.skill</code>.</sub></td>
-    <td width="33%"><img src=".github/midia/contas.webp" alt="As contas dos agentes"><br><sub><b>Contas.</b> Login de cada agente pela tela. Chaves e tokens ficam no cofre do Windows.</sub></td>
+    <td width="33%"><img src=".github/midia/contas.webp" alt="As contas dos agentes"><br><sub><b>Contas.</b> Login de cada agente pela tela. Chaves e tokens ficam no cofre do sistema.</sub></td>
   </tr>
 </table>
 
@@ -165,7 +176,7 @@ Aurora, Oceano, Brasa, Grafite, Claro e Alto contraste. Troca na hora.
 - **Prévias e navegador**: HTML, imagem, vídeo, PDF, Markdown e CSV; localhost como computador, tablet ou celular.
 - **Fluxos**: o projeto mapeado em blocos, aceso enquanto o time trabalha.
 - **Conversa legível**: o cartão mostra a conversa em texto, sem gastar token, com leitor grande e arquivos por agente.
-- **MCPs, skills e contas**: tudo pela tela, com segredos no cofre do Windows.
+- **MCPs, skills e contas**: tudo pela tela, com segredos no cofre do sistema (Gerenciador de Credenciais no Windows; GNOME Keyring ou KWallet no Linux).
 - **Celular (modo dispatch)**: o app do Engram no celular, pareado por QR code. Mande pedidos ao maestro, acompanhe o time, responda as perguntas e aperte Parar, no mesmo Wi-Fi.
 
 ## Para desenvolver

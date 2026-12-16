@@ -26,7 +26,7 @@ export const tools = [
   { label: "Novo agente", icon: "plus", title: "Escolha quem faz o quê", text: "Configure o provedor, o modelo e o papel de cada agente. Escolha também as ferramentas que ele pode usar.", ...image("agente", "Diálogo do Engram para escolher agente, modelo e papel") },
   { label: "MCPs", icon: "plug", title: "Conecte as ferramentas do seu projeto", text: "Cadastre servidores MCP, teste a conexão e escolha quais agentes podem acessar cada ferramenta.", ...image("mcp", "Ajustes de servidores MCP do Engram com duas ferramentas de exemplo") },
   { label: "Skills", icon: "spark", title: "Ensine seu jeito de trabalhar", text: "Crie ou importe skills em Markdown para repetir um checklist, uma revisão ou um padrão do seu time.", ...image("skills", "Biblioteca de skills do Engram com receitas de revisão e resumo") },
-  { label: "Contas", icon: "shield", title: "Use as contas que você já tem", text: "Conecte as contas dos provedores no app. Se usar chaves de API, o Engram as guarda no cofre do Windows.", ...image("contas", "Tela de contas do Engram com os provedores disponíveis") },
+  { label: "Contas", icon: "shield", title: "Use as contas que você já tem", text: "Conecte as contas dos provedores no app. Se usar chaves de API, o Engram as guarda no cofre do sistema.", ...image("contas", "Tela de contas do Engram com os provedores disponíveis") },
 ];
 
 export const themes = [

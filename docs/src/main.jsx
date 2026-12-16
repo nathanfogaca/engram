@@ -5,6 +5,10 @@ import { useHeroPointer, useViewportMotion } from "./motion";
 
 const github = "https://github.com/nathanfogaca/engram";
 const download = `${github}/releases/latest/download/Engram-windows-x64.exe`;
+const downloadDeb = `${github}/releases/latest/download/Engram-linux-x64.deb`;
+const downloadAppImage = `${github}/releases/latest/download/Engram-linux-x64.AppImage`;
+// quem chega de um Linux de mesa vê o botão principal apontando para os pacotes de Linux
+const noLinux = typeof navigator !== "undefined" && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 const integrations = [
   ["Claude Code", "claude-code.png"],
   ["Codex", "codex.png"],
@@ -152,10 +156,12 @@ function Hero({ open, selected, selectView }) {
         <h1 id="headline">Vários agentes.<br /><span className="hero-accent">Um só time.</span></h1>
         <p className="hero-lead">Conecte Claude Code, Codex e outros agentes em um palco visual. Divida tarefas, acompanhe o trabalho e compartilhe o que aprendem, tudo no seu computador.</p>
         <div className="button-row">
-          <a className="button button-primary" href={download}><Icon name="download" /> Baixar para Windows</a>
+          {noLinux
+            ? <a className="button button-primary" href="#baixar"><Icon name="download" /> Baixar para Linux</a>
+            : <a className="button button-primary" href={download}><Icon name="download" /> Baixar para Windows</a>}
           <a className="button button-quiet" href="#como-funciona"><Icon name="down" size={17} /> Ver como funciona</a>
         </div>
-        <p className="hero-meta">Windows 10 e 11 <span aria-hidden="true">·</span> Grátis e de código aberto</p>
+        <p className="hero-meta">Windows 10 e 11 <span aria-hidden="true">·</span> <a href="#baixar">Linux</a> <span aria-hidden="true">·</span> Grátis e de código aberto</p>
       </div>
       <ProductConsole open={open} selected={selected} selectView={selectView} />
     </div>
@@ -254,13 +260,16 @@ function Download() {
   return <section className="wrap section" id="baixar">
     <div className="download-panel">
       <div className="download-copy" data-reveal="">
-        <p className="kicker"><span className="status-dot" /> Disponível para Windows</p>
+        <p className="kicker"><span className="status-dot" /> Disponível para Windows e Linux</p>
         <h2>Seu palco está pronto.</h2>
         <p>Instale o Engram e conecte a conta do primeiro agente para começar.</p>
         <div className="button-row">
           <a className="button button-primary" href={download}><Icon name="download" /> Baixar para Windows</a>
+          <a className="button" href={downloadDeb}><Icon name="download" /> Linux (.deb)</a>
+          <a className="button" href={downloadAppImage}><Icon name="download" /> Linux (AppImage)</a>
           <a className="button button-quiet" href={`${github}/releases`} target="_blank" rel="noopener">Todas as versões <Icon name="external" size={16} /></a>
         </div>
+        <p className="download-note">No Ubuntu, Debian e Mint, baixe o .deb e instale com <code>sudo apt install ./Engram-linux-x64.deb</code>. Nas outras distribuições, baixe o AppImage, marque como executável e abra.</p>
       </div>
       <div className="orbit" aria-hidden="true"><div /><div /><div /><img src="img/engram.png" alt="" width="144" height="144" data-pulse="" /></div>
     </div>

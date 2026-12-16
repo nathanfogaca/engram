@@ -9,6 +9,7 @@ App Electron de verdade: instalador, janela própria, bandeja e atualização pe
 npm install
 npm start            # desenvolvimento
 npm run dist         # gera dist\Engram-windows-x64.exe (+ latest.yml para a atualização)
+npm run dist:linux   # no Linux: gera dist/Engram-linux-x64.AppImage e .deb (+ latest-linux.yml)
 ```
 
 **Cópia de teste**, sem mexer no Engram de todo dia:
