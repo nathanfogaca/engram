@@ -117,7 +117,11 @@ class Cofre {
 
   gravarArquivo(t) {
     if (!this.safeStorage.isEncryptionAvailable()) throw new Error('o sistema não oferece um cofre para guardar a chave');
-    fs.writeFileSync(this.arquivo, this.safeStorage.encryptString(JSON.stringify(t)));
+    // No Linux sem chaveiro (GNOME Keyring, KWallet) o Electron só embaralharia com uma senha fixa: melhor recusar.
+    if (process.platform === 'linux' && this.safeStorage.getSelectedStorageBackend?.() === 'basic_text') {
+      throw new Error('este sistema não tem um chaveiro (GNOME Keyring ou KWallet) para guardar a chave com segurança');
+    }
+    fs.writeFileSync(this.arquivo, this.safeStorage.encryptString(JSON.stringify(t)), { mode: 0o600 });
   }
 }
 

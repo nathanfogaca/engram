@@ -238,14 +238,23 @@ function extrair(arquivo) {
   const zip = path.join(destino, 'pacote.zip');
   fs.copyFileSync(arquivo, zip);
   const saida = path.join(destino, 'conteudo');
-  const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  return new Promise((resolve, reject) => {
-    execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:ENGRAM_ZIP -DestinationPath $env:ENGRAM_DESTINO -Force'],
-      { windowsHide: true, timeout: 60_000, env: { ...process.env, ENGRAM_ZIP: zip, ENGRAM_DESTINO: saida } }, erro => {
-        if (erro) { fs.rmSync(destino, { recursive: true, force: true }); return reject(new Error('não deu para abrir o pacote (.zip/.skill)')); }
-        resolve(saida);
-      });
+  return abrirZip(zip, saida).then(abriu => {
+    if (!abriu) { fs.rmSync(destino, { recursive: true, force: true }); throw new Error('não deu para abrir o pacote (.zip/.skill)'); }
+    return saida;
   });
+}
+
+/** Abre o .zip com o que o sistema já tem: Expand-Archive no Windows; fora dele o unzip e, sem ele, o python3. */
+function abrirZip(zip, saida) {
+  const tentar = (exe, args, env = process.env) => new Promise(resolve => {
+    execFile(exe, args, { windowsHide: true, timeout: 60_000, env }, erro => resolve(!erro));
+  });
+  if (process.platform === 'win32') {
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    return tentar(ps, ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:ENGRAM_ZIP -DestinationPath $env:ENGRAM_DESTINO -Force'],
+      { ...process.env, ENGRAM_ZIP: zip, ENGRAM_DESTINO: saida });
+  }
+  return tentar('unzip', ['-o', '-q', zip, '-d', saida]).then(abriu => abriu || tentar('python3', ['-m', 'zipfile', '-e', zip, saida]));
 }
 
 module.exports = { Skills, AGENTES_SKILL, validar };

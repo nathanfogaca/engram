@@ -10,6 +10,11 @@ import { ext, PainelExtensoes, definirTemaEditor, temaTerminalVscode, pintarVist
 
 const ic = (nome, extra = "") => el("i", { class: `codicon codicon-${nome} ${extra}`.trim() });
 const nomeDe = rel => String(rel || "").split("/").pop();
+// caminho completo de um item, com a barra do sistema da pasta aberta (barra invertida no Windows, / fora dele)
+const caminhoDe = (raiz, rel) => {
+  const barra = String(raiz).includes("\\") ? "\\" : "/";
+  return rel && rel !== "." ? `${String(raiz).replace(/[\\/]+$/, "")}${barra}${String(rel).replace(/\//g, barra)}` : String(raiz);
+};
 const pastaDe = rel => String(rel || "").split("/").slice(0, -1).join("/");
 const q = rel => encodeURIComponent(rel || "");
 const erro = e => avisar({ texto: e.message || String(e), cor: "#ff6b7d", tempo: 7000 });
@@ -430,7 +435,7 @@ export class VistaCodigo {
       "-",
       item.rel && ["edit", "Renomear", () => this.renomear(item)],
       ["copy", "Copiar caminho relativo", () => navigator.clipboard.writeText(item.rel || ".")],
-      ["copy", "Copiar caminho completo", () => navigator.clipboard.writeText(`${this.info.raiz}${item.rel ? `\\${item.rel.replace(/\//g, "\\")}` : ""}`)],
+      ["copy", "Copiar caminho completo", () => navigator.clipboard.writeText(caminhoDe(this.info.raiz, item.rel))],
       ["folder-opened", "Mostrar no Explorador do Windows", () => api("/api/codigo/revelar", { json: { rel: item.rel } }).catch(erro)],
       !item.pasta && ["link-external", "Abrir no programa padrão", () => api("/api/codigo/externo", { json: { rel: item.rel } }).catch(erro)],
       item.rel && "-",
@@ -483,7 +488,7 @@ export class VistaCodigo {
   mandarParaAgente(rel) {
     const lista = this.agentes();
     if (!lista.length) return avisar({ texto: "Não há agente aberto no palco. Crie um com + Agente.", cor: "#ffc857" });
-    const caminho = `${this.info.raiz}${rel && rel !== "." ? `\\${rel.replace(/\//g, "\\")}` : ""}`;
+    const caminho = caminhoDe(this.info.raiz, rel);
     this.abrirPaleta({
       placeholder: "Mandar para qual agente?",
       itens: () => lista.map(a => ({ rotulo: a.nome, detalhe: a.estado, icone: "hubot", id: a.id })),

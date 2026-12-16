@@ -1,12 +1,14 @@
 // Cliente do motor (o processo que segura os terminais dos agentes), usado pelo app.
-// No app instalado, o motor roda de uma cópia em %LOCALAPPDATA%\Engram\motor\v<N>: assim a
+// No app instalado, o motor roda de uma cópia em %LOCALAPPDATA%\Engram\motor\v<N> (fora do Windows,
+// ~/.local/share/Engram/motor/v<N>): assim a
 // atualização troca os arquivos do app sem derrubar os agentes. Em desenvolvimento, roda do código.
 
 const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn, execFileSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const { app } = require('electron');
+const { WIN, pastaLocal, acharNoPath } = require('./plataforma');
 
 const VERSAO_MOTOR = 1;
 
@@ -15,7 +17,7 @@ function runtimeDoMotor() {
   if (app.isPackaged) {
     const origem = path.join(process.resourcesPath, 'motor');
     const { id } = JSON.parse(fs.readFileSync(path.join(origem, 'package.json'), 'utf8'));
-    const base = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Engram', 'motor');
+    const base = path.join(pastaLocal(), 'Engram', 'motor');
     const destino = path.join(base, `v${VERSAO_MOTOR}-${id}`);
     const completo = () => fs.existsSync(path.join(destino, '.pronto')) && fs.existsSync(path.join(destino, 'modulos', '@lydell', 'node-pty'));
     if (!completo()) {
@@ -23,19 +25,34 @@ function runtimeDoMotor() {
       const temp = `${destino}.tmp-${process.pid}`;
       fs.rmSync(temp, { recursive: true, force: true });
       fs.cpSync(origem, temp, { recursive: true });
+      if (!WIN) fs.chmodSync(path.join(temp, 'node'), 0o755); // o node que vai junto tem de poder rodar
       fs.writeFileSync(path.join(temp, '.pronto'), new Date().toISOString());
       fs.rmSync(destino, { recursive: true, force: true });
       fs.renameSync(temp, destino);
     }
-    return { node: path.join(destino, 'node.exe'), motor: path.join(destino, 'motor.js'), gancho: path.join(destino, 'gancho.js'), cwd: destino, modulos: path.join(destino, 'modulos') };
+    return { node: path.join(destino, WIN ? 'node.exe' : 'node'), motor: path.join(destino, 'motor.js'), gancho: path.join(destino, 'gancho.js'), cwd: destino, modulos: path.join(destino, 'modulos') };
   }
   let node = process.env.ENGRAM_NODE || '';
-  if (!node) {
-    try { node = execFileSync('where', ['node'], { encoding: 'utf8' }).split(/\r?\n/)[0].trim(); } catch { node = 'node'; }
-  }
+  if (!node) node = acharNoPath('node') || 'node';
   const dir = path.resolve(__dirname, '..', 'motor');
   return { node, motor: path.join(dir, 'motor.js'), gancho: path.join(dir, 'gancho.js'), cwd: path.resolve(__dirname, '..', '..') };
 }
+
+// bash: fecha todo descritor herdado (acima do 2) e vira o programa pedido, com o mesmo pid
+const FECHAR_E_TROCAR = 'for f in /dev/fd/*; do n=${f##*/}; case $n in *[!0-9]*) continue;; esac; [ "$n" -gt 2 ] && eval "exec $n>&-" 2>/dev/null; done; exec "$@"';
+
+// sem bash: roda no Node do motor, antes do motor.js (process.argv[1])
+const LARGAR_HERANCA = `
+const fs = require('node:fs');
+try {
+  for (const nome of fs.readdirSync('/dev/fd')) {
+    const fd = Number(nome);
+    if (!(fd > 2)) continue;
+    try { const s = fs.fstatSync(fd); if (s.isFile() || s.isSocket() || s.isDirectory()) fs.closeSync(fd); } catch { /* já fechado */ }
+  }
+} catch { /* sem /dev/fd: segue com o que herdou */ }
+require(process.argv[1]);
+`;
 
 class MotorErro extends Error {}
 
@@ -124,7 +141,7 @@ class MotorCliente {
     const env = { ...process.env, ENGRAM_MOTOR_PORTA: String(this.cfg.motor_porta), ENGRAM_MOTOR_TOKEN: this.token, ENGRAM_DADOS: this.dados };
     delete env.ELECTRON_RUN_AS_NODE;
     if (r.modulos) env.NODE_PATH = r.modulos; // no app instalado o node-pty fica em motor/<id>/modulos
-    if (process.platform === 'win32') {
+    if (WIN) {
       // Pelo shell do Windows (Start-Process): o motor nasce SEM herdar handles do app. Herdando, ele
       // seguraria arquivos e portas do app, e a atualização não conseguiria trocar os arquivos.
       const aspas = s => `'${String(s).replace(/'/g, "''")}'`;
@@ -135,7 +152,14 @@ class MotorCliente {
       ps.unref();
       return;
     }
-    const filho = spawn(r.node, [r.motor], { cwd: r.cwd, detached: true, stdio: 'ignore', env });
+    // Fora do Windows o filho herda tudo o que o app tem aberto (os .pak, o app.asar, soquetes e, no AppImage,
+    // o cano que mantém o pacote montado). O motor vive mais que o app, então larga tudo isso antes de começar.
+    // Com bash, fecha tudo acima do 2 e só então vira o Node; sem bash, o próprio Node fecha o que dá para saber
+    // que é herança (arquivo, pasta ou soquete).
+    const comBash = fs.existsSync('/bin/bash');
+    const filho = comBash
+      ? spawn('/bin/bash', ['-c', FECHAR_E_TROCAR, 'engram-motor', r.node, r.motor], { cwd: r.cwd, detached: true, stdio: 'ignore', env })
+      : spawn(r.node, ['-e', LARGAR_HERANCA, r.motor], { cwd: r.cwd, detached: true, stdio: 'ignore', env });
     filho.on('error', () => {});
     filho.unref();
   }

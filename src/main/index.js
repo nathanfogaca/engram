@@ -56,6 +56,9 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'engram', privileges: { standard
 
 if (!process.env.ENGRAM_DADOS && !app.requestSingleInstanceLock()) app.quit();
 
+// fora do Windows, um app aberto pelo menu não herda o PATH do terminal: sem isto os CLIs dos agentes não são achados
+require('./plataforma').completarPath();
+
 let janela = null;
 let nucleo = null;
 let nucleoPromessa = null;
@@ -313,7 +316,9 @@ function criarJanela() {
     janela.hide();
     if (!avisouBandeja) {
       avisouBandeja = true;
-      bandeja.displayBalloon({ title: 'O Engram continua aberto', content: 'Os agentes seguem trabalhando. Clique no ícone da bandeja para voltar.', iconType: 'info' });
+      const aviso = { title: 'O Engram continua aberto', content: 'Os agentes seguem trabalhando. Clique no ícone da bandeja para voltar.' };
+      if (process.platform === 'win32') bandeja.displayBalloon({ ...aviso, iconType: 'info' });
+      else if (Notification.isSupported()) new Notification({ title: aviso.title, body: aviso.content, icon: path.join(TELA, 'marca', 'engram.png') }).show(); // o balão é só do Windows
     }
   });
   janela.on('closed', () => { janela = null; });
@@ -357,7 +362,8 @@ function mostrar() {
 }
 
 function criarBandeja() {
-  const icone = nativeImage.createFromPath(path.join(TELA, 'marca', 'engram.png')).resize({ width: 16, height: 16 });
+  const lado = process.platform === 'win32' ? 16 : 24; // as bandejas do Linux desenham o ícone maior
+  const icone = nativeImage.createFromPath(path.join(TELA, 'marca', 'engram.png')).resize({ width: lado, height: lado });
   bandeja = new Tray(icone);
   bandeja.setToolTip('Engram');
   const menu = () => Menu.buildFromTemplate([
@@ -369,6 +375,8 @@ function criarBandeja() {
   bandeja.setContextMenu(menu());
   bandeja.on('click', mostrar);
   bandeja.on('right-click', () => bandeja.setContextMenu(menu()));
+  // fora do Windows a bandeja não avisa o clique direito: o menu (e a contagem de agentes) se refaz sozinho
+  if (process.platform !== 'win32') setInterval(() => { try { bandeja?.setContextMenu(menu()); } catch { /* bandeja fechada */ } }, 30_000).unref();
 }
 
 app.on('second-instance', mostrar);

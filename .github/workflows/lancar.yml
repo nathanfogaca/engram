@@ -63,3 +63,35 @@ jobs:
             gh release create "$TAG" $ARQUIVOS --title "Engram ${TAG#v}" --notes-file notas.txt
           fi
           gh release view "$TAG" --json assets --jq '.assets[].name'
+
+  # O pacote do Linux entra no mesmo release, depois do Windows (que é quem cria o release).
+  linux:
+    needs: windows
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Conferir que a tag bate com a versão do package.json
+        run: |
+          VERSAO="v$(node -p "require('./package.json').version")"
+          if [ "$VERSAO" != "$TAG" ]; then echo "A tag $TAG não bate com o package.json ($VERSAO)"; exit 1; fi
+      - name: Runtime do motor
+        run: node scripts/preparar-motor.js
+      - name: Empacotar (AppImage e .deb)
+        run: npx electron-builder --linux --publish never -c.publish.owner=${{ github.repository_owner }} -c.publish.repo=${{ github.event.repository.name }}
+      - name: Publicar no GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ARQUIVOS="dist/Engram-linux-x64.AppImage dist/Engram-linux-x64.deb dist/latest-linux.yml"
+          ls -la $ARQUIVOS
+          gh release upload "$TAG" $ARQUIVOS --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name'

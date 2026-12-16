@@ -124,7 +124,9 @@ class Extensoes {
       { base: path.join(casa, '.vscode-oss', 'extensions'), origem: 'vscodium' },
     ];
     // as embutidas do VS Code instalado (resources/app/extensions, às vezes dentro de uma pasta com a versão)
-    const programas = [path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Microsoft VS Code'), path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft VS Code')];
+    const programas = process.platform === 'win32'
+      ? [path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Microsoft VS Code'), path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft VS Code')]
+      : ['/usr/share/code', '/usr/share/code-insiders', '/opt/visual-studio-code', '/snap/code/current/usr/share/code', '/usr/share/codium', '/Applications/Visual Studio Code.app/Contents'];
     for (const prog of programas) {
       if (!prog || !fs.existsSync(prog)) continue;
       const candidatos = [path.join(prog, 'resources', 'app', 'extensions')];

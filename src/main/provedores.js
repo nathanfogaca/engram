@@ -5,7 +5,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFile, execFileSync } = require('node:child_process');
+const { execFile } = require('node:child_process');
 const { CatalogoModelos } = require('./modelos');
 const { nomesDasFerramentas } = require('./mcp-time');
 
@@ -18,8 +18,12 @@ function allowDoAgy() {
   } catch { return []; }
 }
 
+const { WIN, pastaLocal, acharNoPath } = require('./plataforma');
+
 const CASA = os.homedir();
-const LOCAL = process.env.LOCALAPPDATA || path.join(CASA, 'AppData', 'Local');
+const LOCAL = pastaLocal();
+// fora do Windows os instaladores oficiais põem o programa em ~/.local/bin
+const BIN_DA_CASA = nome => path.join(CASA, '.local', 'bin', nome);
 const toml = s => JSON.stringify(String(s)); // string TOML básica (os escapes do JSON valem em TOML)
 const MODELO_LIVRE = /^\w[\w.:/@[\]-]{0,99}$/; // não começa com "-": `--model -x` seria lido como opção
 
@@ -38,8 +42,8 @@ const ADAPTADORES = {
     nome: 'Claude Code',
     empresa: 'Anthropic',
     comando: 'claude',
-    candidatos: [path.join(CASA, '.local', 'bin', 'claude.exe')],
-    instalar: 'irm https://claude.ai/install.ps1 | iex',
+    candidatos: [BIN_DA_CASA(WIN ? 'claude.exe' : 'claude')],
+    instalar: WIN ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash',
     site: 'https://claude.com/claude-code',
     entrar: ['auth', 'login'],
     sair: ['auth', 'logout'],
@@ -94,8 +98,8 @@ const ADAPTADORES = {
     nome: 'Codex',
     empresa: 'OpenAI',
     comando: 'codex',
-    candidatos: [path.join(LOCAL, 'Programs', 'OpenAI', 'Codex', 'bin', 'codex.exe')],
-    instalar: 'irm https://chatgpt.com/codex/install.ps1 | iex',
+    candidatos: WIN ? [path.join(LOCAL, 'Programs', 'OpenAI', 'Codex', 'bin', 'codex.exe')] : [BIN_DA_CASA('codex')],
+    instalar: WIN ? 'irm https://chatgpt.com/codex/install.ps1 | iex' : 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
     site: 'https://developers.openai.com/codex',
     entrar: ['login'],
     sair: ['logout'],
@@ -153,11 +157,11 @@ const ADAPTADORES = {
     nome: 'Antigravity',
     empresa: 'Google',
     comando: 'agy',
-    candidatos: [
+    candidatos: WIN ? [
       path.join(LOCAL, 'agy', 'bin', 'agy.exe'),
       path.join(LOCAL, 'Programs', 'Antigravity', 'bin', 'agy.exe'),
-    ],
-    instalar: 'irm https://antigravity.google/cli/install.ps1 | iex',
+    ] : [BIN_DA_CASA('agy')],
+    instalar: WIN ? 'irm https://antigravity.google/cli/install.ps1 | iex' : 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
     site: 'https://antigravity.google/docs',
     entrar: [], // na primeira vez o próprio Antigravity CLI abre o login Google
     sair: null,
@@ -277,8 +281,9 @@ const ADAPTADORES = {
     nome: 'OpenCode',
     empresa: 'código aberto, vários provedores',
     comando: 'opencode',
-    candidatos: [],
-    instalar: 'npm install -g opencode-ai',
+    candidatos: WIN ? [] : [path.join(CASA, '.opencode', 'bin', 'opencode')],
+    // fora do Windows o npm global costuma pedir sudo: vai o instalador do próprio OpenCode
+    instalar: WIN ? 'npm install -g opencode-ai' : 'curl -fsSL https://opencode.ai/install | bash',
     site: 'https://opencode.ai',
     entrar: ['auth', 'login'],
     sair: ['auth', 'logout'],
@@ -349,13 +354,6 @@ function resolverAtalho(caminho) {
 function normalizarId(id) {
   const s = String(id || '');
   return s === 'gemini' ? 'antigravity' : s;
-}
-
-function acharNoPath(nome) {
-  try {
-    const linhas = execFileSync('where.exe', [nome], { encoding: 'utf8', windowsHide: true, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-    return linhas.find(l => /\.exe$/i.test(l)) || linhas.find(l => /\.(cmd|bat)$/i.test(l)) || linhas[0] || null;
-  } catch { return null; }
 }
 
 /** Um comando de MCP stdio (npx, uvx, caminho...) em algo que o Node consegue abrir sem shell. */
@@ -511,6 +509,8 @@ class Provedores {
     const a = ADAPTADORES[id];
     if (!a) throw new Error('provedor desconhecido');
     if (acao === 'instalar') {
+      // fora do Windows: o bash de login roda o instalador oficial (os de lá são scripts de shell)
+      if (!WIN) return ['/bin/bash', '-lc', a.instalar];
       const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
       return [ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', a.instalar];
     }

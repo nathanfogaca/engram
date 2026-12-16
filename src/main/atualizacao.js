@@ -28,6 +28,9 @@ class Atualizador {
     this.ativo = app.isPackaged;
     this.estado = { estado: 'parado', versao_atual: app.getVersion(), versao_nova: null, progresso: 0, erro: null, notas: null, conferido_em: null, ativo: this.ativo };
     this.semFocoDesde = null;
+    // No Linux instalado por pacote (.deb), instalar pede a senha de administrador: aí só pelo botão, nunca sozinha.
+    // O AppImage troca o próprio arquivo sem senha e segue como no Windows.
+    this.sozinho = !(process.platform === 'linux' && !process.env.APPIMAGE);
   }
 
   mudar(parcial) {
@@ -39,7 +42,7 @@ class Atualizador {
     if (!this.ativo) return; // em desenvolvimento não há o que atualizar
     const u = autoUpdater;
     u.autoDownload = true;
-    u.autoInstallOnAppQuit = true; // se a pessoa sair pelo menu, instala na saída
+    u.autoInstallOnAppQuit = this.sozinho; // se a pessoa sair pelo menu, instala na saída
     u.logger = { info: m => this.registrar(`atualização: ${m}`), warn: m => this.registrar(`atualização: ${m}`), error: m => this.registrar(`atualização (erro): ${m}`), debug: () => {} };
     if (this.cfg.atualizacao_url) u.setFeedURL({ provider: 'generic', url: this.cfg.atualizacao_url });
     else {
@@ -69,7 +72,7 @@ class Atualizador {
   }
 
   talvezInstalar() {
-    if (this.estado.estado !== 'pronta' || this.cfg.atualizar_sozinho === false) return;
+    if (this.estado.estado !== 'pronta' || this.cfg.atualizar_sozinho === false || !this.sozinho) return;
     const j = this.janela();
     const emUso = j && j.isVisible() && !j.isMinimized() && j.isFocused();
     if (emUso) { this.semFocoDesde = null; return; }

@@ -52,6 +52,7 @@ const COLAR_INICIO = '\x1b[200~', COLAR_FIM = '\x1b[201~';
 const VARIAVEIS_FORA = new Set(['CLAUDECODE', 'CLAUDE_PID', 'CLAUDE_EFFORT', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_ENTRYPOINT',
   'CLAUDE_CODE_EXECPATH', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_CODE_SESSION_ATTENDED',
   'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_SSE_PORT', 'ELECTRON_RUN_AS_NODE', 'ELECTRON_NO_ATTACH_CONSOLE',
+  'APPIMAGE', // Linux: é do Engram aberto como AppImage, não dos programas que os agentes abrem
   // o que é do Engram não vaza de um ambiente para outro (o Engram aberto de dentro de uma janela, por exemplo)
   'ENGRAM_TOKEN', 'ENGRAM_SESSAO', 'ENGRAM_URL', 'ENGRAM_MOTOR_TOKEN', 'ENGRAM_MOTOR_PORTA']);
 

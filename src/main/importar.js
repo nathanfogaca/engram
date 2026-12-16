@@ -38,6 +38,7 @@ function verificar(dir = PADRAO) {
 }
 
 function motorAntigoPid() {
+  if (process.platform !== 'win32') return null; // o Engram antigo só existiu no Windows
   try {
     const saida = execFileSync('powershell.exe', ['-NoProfile', '-Command', `(Get-NetTCPConnection -LocalPort ${PORTA_MOTOR_ANTIGO} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1).OwningProcess`], { encoding: 'utf8', windowsHide: true }).trim();
     return saida ? Number(saida) : null;
